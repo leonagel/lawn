@@ -1,1 +1,5 @@
-Alice licensed software to Bob for $10,000 under an oral agreement and delivered the first module, which Bob used. Bob refuses to pay and says the contract is unenforceable because nothing was in writing. Under UCC §2-201(1), a contract for the sale of goods for $500 or more is not enforceable without a signed writing, but under §2-201(3)(c) that doesn't apply to goods that have been received and accepted. Bob says module 1 was only a trial.
+Alice licensed software to Bob for $10,000 under an oral agreement. Nothing was put in writing or signed. She delivered the first module, which Bob installed and used for a month. Bob now refuses to pay.
+
+Alice says Bob accepted module 1 by using it. Bob says module 1 was only a trial and he never accepted it.
+---
+Is the contract enforceable, given the statute of frauds in UCC §2-201?

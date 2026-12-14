@@ -2,10 +2,9 @@
 
 const $ = (sel) => document.querySelector(sel);
 const state = {
-  text: "",
-  theory: null,     // the formalizer's JSON
+  theory: null,     // the blocks view of the last checked Lean (from the server)
   lean: "",         // the Lean source being checked
-  leanFromTheory: "", // the Lean last generated from `theory`, to detect hand edits
+  leanChecked: "",  // the Lean that `theory` and `check` describe
   check: null,
   busy: false,
 };
@@ -13,16 +12,19 @@ const state = {
 // ---------- persistence ----------
 function save() {
   localStorage.setItem("lawn.draft", JSON.stringify({
-    text: $("#text").value, theory: state.theory, lean: $("#lean").value,
-    leanFromTheory: state.leanFromTheory, check: state.check,
+    facts: $("#facts").value, questions: $("#questions").value, theory: state.theory, lean: $("#lean").value,
+    leanChecked: state.leanChecked, check: state.check,
   }));
 }
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem("lawn.draft") || "null");
     if (!d) return;
-    $("#text").value = d.text || "";
-    state.theory = d.theory; state.leanFromTheory = d.leanFromTheory || "";
+    $("#facts").value = d.facts ?? d.text ?? "";
+    $("#questions").value = d.questions || "";
+    // Drafts saved before Claude wrote Lean directly have no `leanChecked`.
+    state.theory = d.leanChecked !== undefined ? d.theory : null;
+    state.leanChecked = d.leanChecked || "";
     $("#lean").value = d.lean || "";
     state.check = d.check;
   } catch { /* ignore a corrupt draft */ }
@@ -54,7 +56,7 @@ function setBusy(b) {
 }
 
 function leanDirty() {
-  return state.leanFromTheory && $("#lean").value !== state.leanFromTheory;
+  return !!$("#lean").value.trim() && $("#lean").value !== state.leanChecked;
 }
 function refreshDirty() {
   const d = leanDirty();
@@ -138,7 +140,8 @@ function renderTheory() {
   const authBadge = (id) => {
     const a = auth[id];
     if (!a) return `<span class="auth-badge">${esc(id)}</span>`;
-    return `<span class="auth-badge lvl-${esc(a.level)}" title="${esc(LEVEL_LABEL[a.level] || a.level)}">${esc(a.cite)}</span>`;
+    const supplied = a.provided_in_case === false;
+    return `<span class="auth-badge lvl-${esc(a.level)}${supplied ? " supplied" : ""}" title="${esc(LEVEL_LABEL[a.level] || a.level)}${supplied ? " · supplied by Claude, not in your case description: verify" : " · from your case description"}">${supplied ? '<span class="verify">verify</span>' : ""}${esc(a.cite)}</span>`;
   };
 
   // Who wins when two rules reach opposite conclusions.
@@ -195,7 +198,8 @@ function renderTheory() {
   }
 
   const parts = [];
-  if (leanDirty()) parts.push(`<div class="banner">These blocks show the last formalization. The Lean source has been edited by hand since; check it or ask Claude to revise to bring them back in sync.</div>`);
+  if (leanDirty()) parts.push(`<div class="banner">The Lean source has changed since these blocks were drawn. Press <b>Check with Lean</b> in the Lean drawer to update them.</div>`);
+  if (state.check && state.check.export == null && state.leanChecked) parts.push(`<div class="banner bad">The last check couldn't read a theory from the Lean, so these blocks show the last version that could be read. See Results.</div>`);
   parts.push(`<div class="block header-block"><h3 class="t-title">${esc(t.title)}</h3><p class="t-summary">${esc(t.summary)}</p></div>`);
   if (t.notes?.length) {
     parts.push(`<div class="block notes-block"><div class="section-label">Review these choices</div><ul>${t.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`);
@@ -253,7 +257,8 @@ function renderTheory() {
   if (factParts.length) parts.push(`<div class="group"><div class="section-label">Facts</div>${factParts.join("")}</div>`);
 
   if (t.authorities?.length) {
-    parts.push(`<details class="group authorities"><summary class="section-label">Authorities (${t.authorities.length})</summary>${t.authorities.map((a) => `<div class="auth-row">${authBadge(a.id)}<span class="sub">${esc(LEVEL_LABEL[a.level] || a.level)}${a.jurisdiction ? " · " + esc(a.jurisdiction) : ""}${a.enacted ? " · " + a.enacted : ""}</span></div>`).join("")}</details>`);
+    const supplied = t.authorities.filter((a) => a.provided_in_case === false).length;
+    parts.push(`<details class="group authorities"${supplied ? " open" : ""}><summary class="section-label">Authorities (${t.authorities.length})${supplied ? ` · <span class="verify-count">${supplied} supplied by Claude: verify</span>` : ""}</summary>${t.authorities.map((a) => `<div class="auth-row">${authBadge(a.id)}<span class="sub">${esc(LEVEL_LABEL[a.level] || a.level)}${a.jurisdiction ? " · " + esc(a.jurisdiction) : ""}${a.enacted ? " · " + a.enacted : ""}</span></div>`).join("")}</details>`);
   }
   $("#theory-view").innerHTML = parts.join("");
 }
@@ -314,6 +319,10 @@ function renderResults() {
       title = "Prediction differs: " + (m.text.split("\n")[0]); open = false;
     } else if (m.source.startsWith("#ledger")) {
       title = questionFor(m.line, leanLines) || "Ledger";
+    } else if (m.source === "(not sent to Lean)") {
+      title = "Refused by the safety check"; sub = `line ${m.line}`; open = true;
+    } else if (m.source.startsWith("#lawn_export")) {
+      title = "The theory couldn't be read"; sub = ""; open = true;
     } else if (m.source.startsWith("theorem well_formed") && m.kind === "error") {
       title = "The theory is not well formed"; open = true;
     } else {
@@ -355,15 +364,12 @@ async function runJob(start) {
 }
 
 function applyResult(res) {
-  state.theory = res.theory;
-  state.leanFromTheory = res.lean || "";
+  if (res.view) state.theory = res.view;
+  state.leanChecked = res.lean || "";
   $("#lean").value = res.lean || "";
   state.check = res.check;
-  renderTheory();
   renderResults();
-  if (res.unrepaired?.length && !res.check) {
-    setStatus("bad", "✗ The theory couldn't be rendered", res.unrepaired.join("\n"));
-  }
+  renderTheory();
   if (res.repairs) {
     const li = document.createElement("li");
     li.textContent = `Claude repaired the theory ${res.repairs} time${res.repairs > 1 ? "s" : ""} after Lean found problems.`;
@@ -374,11 +380,16 @@ function applyResult(res) {
 }
 
 async function formalizeText() {
-  const text = $("#text").value.trim();
-  if (!text || state.busy) return;
+  const facts = $("#facts").value.trim(), questions = $("#questions").value.trim();
+  if (state.busy) return;
+  if (!facts || !questions) {
+    setStatus("bad", "Fill in both boxes", !facts ? "Describe the facts of the case." : "Ask at least one legal question.");
+    $("#" + (!facts ? "facts" : "questions")).focus();
+    return;
+  }
   if (state.auth && !state.auth.connected) { openAuth(); return; }
   try {
-    applyResult(await runJob(() => api("/api/formalize", { text })));
+    applyResult(await runJob(() => api("/api/formalize", { facts, questions })));
   } catch (e) {
     setStatus("bad", "✗ Formalization failed", e.message);
     if (/connect claude|credentials/i.test(e.message)) { refreshAuth(true); openAuth(); }
@@ -386,11 +397,11 @@ async function formalizeText() {
 }
 
 async function revise() {
-  if (!state.theory || state.busy) return;
+  if (!$("#lean").value.trim() || state.busy) return;
   try {
     const res = await runJob(() => api("/api/revise", {
-      text: $("#text").value, theory: state.theory,
-      instruction: $("#instruction").value, edited_lean: leanDirty() ? $("#lean").value : "",
+      facts: $("#facts").value, questions: $("#questions").value, lean: $("#lean").value,
+      instruction: $("#instruction").value, check: leanDirty() ? null : state.check,
     }));
     applyResult(res);
     $("#instruction").value = "";
@@ -407,9 +418,13 @@ async function checkLean() {
   $("#log").hidden = true;
   setStatus("busy", "Lean is checking…");
   try {
-    state.check = await api("/api/check", { lean });
+    const res = await api("/api/check", { lean });
+    state.check = res.check;
+    state.leanChecked = lean;
+    if (res.view) state.theory = res.view;
     renderResults();
     renderTheory();
+    refreshDirty();
     save();
   } catch (e) {
     setStatus("bad", "✗ Check failed", e.message);
@@ -429,10 +444,10 @@ function download() {
 }
 
 function reset() {
-  if (!confirm("Clear the text, theory and results?")) return;
+  if (!confirm("Clear the facts, questions, theory and results?")) return;
   localStorage.removeItem("lawn.draft");
-  Object.assign(state, { theory: null, leanFromTheory: "", check: null });
-  $("#text").value = ""; $("#lean").value = ""; $("#instruction").value = "";
+  Object.assign(state, { theory: null, leanChecked: "", check: null });
+  $("#facts").value = ""; $("#questions").value = ""; $("#lean").value = ""; $("#instruction").value = "";
   $("#log").hidden = true; $("#results").innerHTML = "";
   setStatus("idle", "Nothing checked yet.");
   renderTheory(); refreshDirty();
@@ -451,7 +466,10 @@ $("#btn-revise").addEventListener("click", revise);
 $("#btn-check").addEventListener("click", checkLean);
 $("#btn-download").addEventListener("click", download);
 $("#btn-new").addEventListener("click", reset);
-$("#text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) formalizeText(); });
+for (const id of ["#facts", "#questions"]) {
+  $(id).addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) formalizeText(); });
+  $(id).addEventListener("input", save);
+}
 $("#instruction").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) revise(); });
 $("#lean").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); checkLean(); }
@@ -463,7 +481,6 @@ $("#lean").addEventListener("keydown", (e) => {
 });
 $("#lean").addEventListener("input", () => { refreshDirty(); save(); });
 $("#lean").addEventListener("change", renderTheory);
-$("#text").addEventListener("input", save);
 
 
 // ---------- Claude connection ----------
@@ -532,8 +549,11 @@ $("#btn-forget-key").addEventListener("click", async () => {
     examples.forEach((ex, i) => sel.insertAdjacentHTML("beforeend", `<option value="${i}">${esc(ex.name)}</option>`));
     sel.addEventListener("change", () => {
       if (sel.value === "") return;
-      if (!$("#text").value.trim() || confirm("Replace the current text with this example?")) {
-        $("#text").value = examples[+sel.value].text; save();
+      const empty = !$("#facts").value.trim() && !$("#questions").value.trim();
+      if (empty || confirm("Replace the current facts and questions with this example?")) {
+        $("#facts").value = examples[+sel.value].facts;
+        $("#questions").value = examples[+sel.value].questions;
+        save();
       }
       sel.value = "";
     });

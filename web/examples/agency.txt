@@ -1,1 +1,6 @@
-Ada was Acme Corp's purchasing agent with actual authority to sign leases and loans up to $50,000. She signed a $20,000 equipment lease and a $30,000 loan on Acme's behalf. Two days before she signed the loan, Acme's board had revoked her authority to borrow, but nobody told the lender. A principal is bound by contracts its agent makes within the agent's actual authority; authority ends when the principal revokes it. Is Acme bound by the lease? By the loan?
+Ada was Acme Corp's purchasing agent, with actual authority to sign equipment leases and loans up to $50,000 for Acme. She signed a $20,000 equipment lease and a $30,000 loan on Acme's behalf.
+
+Two days before she signed the loan, Acme's board revoked her authority to borrow money. Nobody told the lender, which had dealt with Ada on Acme's behalf before.
+---
+Is Acme bound by the equipment lease?
+Is Acme bound by the loan?

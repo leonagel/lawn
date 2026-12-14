@@ -9,4 +9,5 @@ import Lawn.Defeat
 import Lawn.Semantics
 import Lawn.Burden
 import Lawn.Ledger
+import Lawn.Export
 import Lawn.Command

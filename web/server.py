@@ -4,11 +4,13 @@
 
 Serves the UI on http://127.0.0.1:8765 (localhost only). Endpoints:
 
-    POST /api/formalize  {text}                                   → {job}
-    POST /api/revise     {text, theory, instruction, edited_lean} → {job}
+    POST /api/formalize  {facts, questions}                                   → {job}
+    POST /api/revise     {facts, questions, lean, instruction, check}         → {job}
     GET  /api/jobs/<id>                                           → {status, log, result | error}
-    POST /api/render     {theory}                                 → {lean} | {error}
-    POST /api/check      {lean}                                   → check result
+    POST /api/check      {lean}                                   → {check, view}
+
+A job's result is `{lean, check, view, repairs, unrepaired}`; `view` is the
+blocks view of the checked theory (see view.py).
     GET  /api/examples                                            → [{name, text}]
     GET  /api/auth[?refresh]                                      → credential status
     POST /api/auth       {api_key}                                → validate and save the key
@@ -35,7 +37,7 @@ sys.path.insert(0, str(HERE))
 import auth  # noqa: E402
 import checker  # noqa: E402
 import formalize  # noqa: E402
-import leangen  # noqa: E402
+import view  # noqa: E402
 
 STATIC = HERE / "static"
 EXAMPLES = HERE / "examples"
@@ -67,9 +69,12 @@ def _start_job(fn) -> str:
 
 
 def _examples() -> list[dict]:
+    """Each example file holds the facts, a line `---`, then the questions."""
     out = []
     for p in sorted(EXAMPLES.glob("*.txt")):
-        out.append({"name": p.stem.replace("_", " ").capitalize(), "text": p.read_text()})
+        facts, _, questions = p.read_text().partition("\n---\n")
+        out.append({"name": p.stem.replace("_", " ").capitalize(),
+                     "facts": facts.strip(), "questions": questions.strip()})
     return out
 
 
@@ -77,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "lawn-web"
 
     def log_message(self, fmt, *args):  # quieter console
-        if "/api/jobs/" not in (args[0] if args else ""):
+        if "/api/jobs/" not in str(args[0] if args else ""):
             sys.stderr.write("  " + fmt % args + "\n")
 
     def _send(self, code: int, body: bytes, ctype: str) -> None:
@@ -131,24 +136,22 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/auth/forget":
             return self._json(auth.forget_key())
         if path == "/api/formalize":
-            text = body.get("text", "").strip()
-            if not text:
-                return self._json({"error": "Enter some text to formalize."}, 400)
-            return self._json({"job": _start_job(lambda p: formalize.run(text, p))})
+            facts = body.get("facts", "").strip()
+            questions = body.get("questions", "").strip()
+            if not facts or not questions:
+                return self._json({"error": "Give both the facts and the legal questions."}, 400)
+            return self._json({"job": _start_job(lambda p: formalize.run(facts, questions, p))})
         if path == "/api/revise":
-            if not body.get("theory"):
+            if not body.get("lean", "").strip():
                 return self._json({"error": "Nothing to revise yet."}, 400)
             return self._json({"job": _start_job(lambda p: formalize.run(
-                body.get("text", ""), p, theory=body["theory"],
+                body.get("facts", ""), body.get("questions", ""), p, lean=body["lean"],
                 instruction=body.get("instruction", ""),
-                edited_lean=body.get("edited_lean", "")))})
-        if path == "/api/render":
-            try:
-                return self._json({"lean": leangen.render(body.get("theory") or {})})
-            except (leangen.FormalizationError, KeyError, TypeError) as e:
-                return self._json({"error": str(e)}, 400)
+                last_check=body.get("check")))})
         if path == "/api/check":
-            return self._json(checker.check(body.get("lean", "")))
+            lean = body.get("lean", "")
+            result = checker.check(lean)
+            return self._json({"check": result, "view": view.build(lean, result)})
         self._json({"error": "not found"}, 404)
 
 

@@ -1,5 +1,6 @@
 import Lean
 import Lawn.Ledger
+import Lawn.Export
 
 /-!
 # `#ledger` and `ledger`
@@ -136,6 +137,19 @@ syntax (name := ledgerCmd) "#ledger " term (" ⊢ " term)? (" expect " term)? : 
         let got := (th.verdicts [lit]).headD .rejected
         if want == got then logInfo m!"✓ {lit}: {got}"
         else logErrorAt v m!"expected {want}, but the verdict is {got}\n\n{text}"
+  | _ => throwUnsupportedSyntax
+
+/-! ## Export -/
+
+/-- `#lawn_export t` logs `LAWN-EXPORT <json>` with the theory's structure, for
+tools such as the web UI. -/
+syntax (name := lawnExportCmd) "#lawn_export " term : command
+
+@[command_elab lawnExportCmd] def elabLawnExport : CommandElab := fun stx =>
+  match stx with
+  | `(#lawn_export $t) => liftTermElabM do
+    let th ← elabTheory t
+    logInfo m!"LAWN-EXPORT {th.toJson.compress}"
   | _ => throwUnsupportedSyntax
 
 end Lawn.Meta

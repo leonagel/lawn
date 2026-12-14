@@ -7,6 +7,7 @@ name = "Lawn"
 
 [[lean_lib]]
 name = "Library"
+globs = ["Library", "Library.+"]
 
 [[lean_lib]]
 name = "Examples"

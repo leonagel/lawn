@@ -1,16 +1,16 @@
-"""Formalize plain-text legal analysis into a lawn theory with Claude.
+"""Formalize a case (facts and legal questions) into a lawn theory, in Lean.
 
-Claude returns a theory as JSON (structured output against
-`schema.THEORY_SCHEMA`). It is rendered to Lean and checked. If the theory
-doesn't render or Lean reports structural errors, Claude is asked to repair it,
-up to `MAX_REPAIRS` times. Failed `#ledger … expect` checks are not repaired:
-they mean the formal result differs from Claude's prediction, and the person
-should see that.
+Claude writes the Lean file directly (structured output: `{"lean": …}`). The
+file is safety-checked and then checked by Lean. If Lean reports structural
+errors, Claude is asked to repair the file, up to `MAX_REPAIRS` times. Failed
+`#ledger … expect` checks are not repaired: they mean the formal result
+differs from Claude's prediction, and the person should see that.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -18,14 +18,13 @@ import anthropic
 
 import auth
 import checker
-import leangen
-from schema import THEORY_SCHEMA
+import view
 
 MODEL = auth.MODEL
 MAX_REPAIRS = 2
 HERE = Path(__file__).resolve().parent
 
-_example = (HERE / "examples" / "statute_of_frauds.json").read_text().strip()
+_example = (HERE / "examples" / "statute_of_frauds.lean").read_text().strip()
 SYSTEM = (HERE / "prompt.md").read_text().replace("{{EXAMPLE}}", _example)
 
 Progress = Callable[[str], None]
@@ -35,8 +34,16 @@ class FormalizerError(Exception):
     """A failure to show the person, in plain words."""
 
 
-def _ask(user_content: str, progress: Progress) -> dict:
-    """One Claude call. Returns the theory JSON."""
+OUTPUT_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["lean"],
+    "properties": {"lean": {"type": "string", "description": "The complete Lean file."}},
+}
+
+
+def _ask(user_content: str, progress: Progress) -> str:
+    """One Claude call. Returns the Lean file."""
     progress("Claude is reading and formalizing…")
     chars = 0
     try:
@@ -48,7 +55,7 @@ def _ask(user_content: str, progress: Progress) -> dict:
             system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
             output_config={
                 "effort": "high",
-                "format": {"type": "json_schema", "schema": THEORY_SCHEMA},
+                "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA},
             },
             messages=[{"role": "user", "content": user_content}],
         ) as stream:
@@ -57,7 +64,7 @@ def _ask(user_content: str, progress: Progress) -> dict:
                     before = chars // 2000
                     chars += len(event.delta.text)
                     if chars // 2000 > before:
-                        progress(f"Claude is writing the theory ({chars:,} characters)…")
+                        progress(f"Claude is writing Lean ({chars:,} characters)…")
             message = stream.get_final_message()
     except anthropic.AuthenticationError:
         raise FormalizerError(
@@ -87,63 +94,76 @@ def _ask(user_content: str, progress: Progress) -> dict:
         raise FormalizerError("The theory was too long to finish. Try a shorter text.")
     text = "".join(b.text for b in message.content if b.type == "text")
     try:
-        return json.loads(text)
-    except json.JSONDecodeError as e:
-        raise FormalizerError(f"Claude returned malformed JSON: {e}") from None
+        lean = json.loads(text)["lean"]
+    except (json.JSONDecodeError, KeyError, TypeError) as e:
+        raise FormalizerError(f"Claude's reply couldn't be read: {e}") from None
+    # Tolerate a Markdown fence around the file.
+    fenced = re.match(r"^\s*```(?:lean4?)?\s*\n(.*?)\n```\s*$", lean, re.S)
+    return (fenced.group(1) if fenced else lean).strip() + "\n"
 
 
 def _tagged(tag: str, body: str) -> str:
     return f"<{tag}>\n{body.strip()}\n</{tag}>"
 
 
-def _render_and_check(theory: dict, progress: Progress) -> tuple[str, dict | None, list[str]]:
-    """Lean source, check result, and the structural problems to repair."""
-    try:
-        lean = leangen.render(theory)
-    except leangen.FormalizationError as e:
-        return "", None, [str(e)]
+def _check(lean: str, progress: Progress) -> tuple[dict, list[str]]:
+    """Check result, and the structural problems to repair."""
     progress("Lean is checking the theory…")
     result = checker.check(lean)
     problems = [f"line {m['line']} ({m['source']}): {m['text']}"
                 for m in checker.structural_errors(result)]
     if not result["messages"] and result["stderr"]:
         problems.append(result["stderr"])
-    return lean, result, problems
+    return result, problems
 
 
-def run(text: str, progress: Progress, *, theory: dict | None = None,
-        instruction: str = "", edited_lean: str = "") -> dict:
-    """Formalize `text`, or revise `theory` according to `instruction`.
+def _case(facts: str, questions: str) -> str:
+    return _tagged("facts", facts) + "\n\n" + _tagged("questions", questions)
 
-    Returns `{theory, lean, check, repairs}`."""
-    if theory is None:
-        prompt = "Formalize the following text as a lawn theory.\n\n" + _tagged("text", text)
+
+def _findings(result: dict) -> str:
+    """Errors and disagreements from a check, for Claude to read."""
+    keep = [m for m in result.get("messages", []) if m["kind"] in ("error", "disagreement")]
+    return "\n\n".join(f"line {m['line']} ({m['source']}) [{m['kind']}]:\n{m['text'][:1500]}"
+                        for m in keep) or "No errors; every prediction matched."
+
+
+def run(facts: str, questions: str, progress: Progress, *, lean: str = "",
+        instruction: str = "", last_check: dict | None = None) -> dict:
+    """Formalize the case, or, given `lean`, revise it according to `instruction`.
+
+    Returns `{lean, check, view, repairs, unrepaired}`."""
+    case = _case(facts, questions)
+    if not lean:
+        prompt = ("Formalize this case as a lawn theory in Lean. Answer each legal question "
+                  "with at least one query.\n\n" + case)
     else:
         parts = [
-            "Revise this lawn theory as requested and return the complete revised theory.",
-            _tagged("text", text),
-            _tagged("current_theory", json.dumps(theory, indent=1)),
+            "Revise this lawn draft as requested and return the complete revised Lean file. "
+            "The draft may contain the person's own edits; keep them unless the request says "
+            "otherwise.",
+            case,
+            _tagged("current_lean", lean),
         ]
-        if edited_lean:
-            parts.append("The person edited the generated Lean by hand. Carry their edits into "
-                         "the revised theory.\n" + _tagged("edited_lean", edited_lean))
+        if last_check:
+            parts.append(_tagged("last_check", _findings(last_check)))
         parts.append(_tagged("request", instruction or "Improve the formalization."))
         prompt = "\n\n".join(parts)
 
     current = _ask(prompt, progress)
     repairs = 0
     while True:
-        lean, result, problems = _render_and_check(current, progress)
+        result, problems = _check(current, progress)
         if not problems or repairs >= MAX_REPAIRS:
             break
         repairs += 1
         progress(f"Repairing {len(problems)} problem(s), attempt {repairs} of {MAX_REPAIRS}…")
         current = _ask("\n\n".join([
-            "This lawn theory doesn't check. Fix the problems below and return the complete "
-            "corrected theory. Change only what the problems require.",
-            _tagged("text", text),
-            _tagged("current_theory", json.dumps(current, indent=1)),
-            _tagged("problems", "\n".join(problems)),
+            "This lawn draft doesn't check. Fix the problems below and return the complete "
+            "corrected Lean file. Change only what the problems require.",
+            case,
+            _tagged("current_lean", current),
+            _tagged("problems", "\n\n".join(problems)),
         ]), progress)
-    return {"theory": current, "lean": lean, "check": result, "repairs": repairs,
-            "unrepaired": problems}
+    return {"lean": current, "check": result, "view": view.build(current, result),
+            "repairs": repairs, "unrepaired": problems}

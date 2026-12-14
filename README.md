@@ -270,32 +270,37 @@ on it.** Case law, the successor provisions other than (k)(1) and (k)(3),
 
 `web/` is a local web app for drafting theories without writing Lean:
 
-1. **Describe** the law and the facts in plain text, and ask your question.
-2. **Formalize with Claude.** Claude (`claude-opus-5-5`) turns the text into a
-   theory: authorities, rules with variables, exceptions, premises with their
-   status and burden, and the questions to check, each with Claude's predicted
-   verdict.
-3. **Read it as blocks.** The formalization panel shows:
+1. **Describe the case** in two boxes: the **facts** (what happened, who says
+   what) and the **legal questions** you want answered. Name the law if you
+   know it. Otherwise Claude identifies it and flags it for you to verify.
+2. **Formalize with Claude.** Claude (`claude-opus-5-5`) writes a Lean file
+   using lawn directly: authorities, rules with variables, exceptions, premises
+   with their status and burden, and a `#ledger … expect` pair for each
+   question, with its predicted verdict. Every authority you didn't supply
+   carries `needsReview := true`.
+3. **Check.** A safety check runs first. It allows only `import Lawn`, and it
+   refuses `#eval`, `IO`, `unsafe`, attributes, custom syntax and anything else
+   that could run code at compile time. Then Lean checks the file. If Lean
+   rejects it, Claude repairs it (at most twice).
+4. **Read it as blocks.** The panel is drawn from the checked Lean itself, via
+   `#lawn_export`, so it always matches what was checked. It shows:
    - **questions**, with Claude's prediction next to Lean's verdict;
    - **rules** as IF / THEN blocks of claim pills, with their exceptions nested
      inside as UNLESS blocks, and conflicts between rules shown together with
      which rule prevails and why;
    - **facts**, grouped as agreed, found or alleged, with each disputed fact as
      a two-sided block that shows who must prove it;
+   - **authorities**, with the ones to verify marked;
    - Claude's interpretive choices, under **Review these choices**.
 
-   After a check, every THEN shows the instances Lean derived and their
-   verdicts, both as the record stands and on the burden of proof. Hovering a
-   claim highlights the same predicate everywhere it appears.
-4. **Check.** The theory is rendered to Lean and checked by the kernel. If Lean
-   rejects it, Claude repairs it (at most twice). The results panel holds the
-   full ledgers.
+   Every THEN shows the instances Lean derived and their verdicts, both as the
+   record stands and on the burden of proof.
 
 When a formal verdict differs from Claude's prediction, it is flagged, not
-silently fixed. You can ask Claude to **revise** in plain words, or open the
-**Lean source** drawer at the bottom of the panel (a debug view, closed by
-default) to edit the generated Lean and re-check. **Download .lean** saves
-the file.
+silently fixed. You can ask Claude to **revise** in plain words; it works from
+the current Lean, including your edits. The **Lean source** drawer at the
+bottom of the panel (a debug view, closed by default) lets you edit the file
+and re-check it. **Download .lean** saves it.
 
 **Connecting to Claude.** The button at the top right shows whether Claude is
 connected, and opens a dialog with two options:
@@ -330,11 +335,12 @@ server-side refusal fallback (`fallbacks: "default"`).
 
 | File | Role |
 |---|---|
-| `web/prompt.md` | The formalizer's instructions: lawn's model, literal syntax, modelling rules, a worked example |
-| `web/schema.py` | JSON schema for Claude's structured output |
-| `web/leangen.py` | Theory JSON → Lean source |
-| `web/checker.py` | Runs `lake env lean --json` and classifies messages |
-| `web/formalize.py` | Claude call, render, check, repair loop |
+| `web/prompt.md` | The formalizer's instructions: lawn's model, the Lean API, modelling rules, a worked example |
+| `web/examples/` | Example cases, and the worked example `statute_of_frauds.lean` |
+| `web/safety.py` | Refuses Lean that could run code at compile time |
+| `web/checker.py` | Runs `lake env lean --json`, classifies messages, reads `#lawn_export` |
+| `web/view.py` | Builds the blocks view from the export, the doc comment and the `#ledger` lines |
+| `web/formalize.py` | Claude call, check, repair loop |
 | `web/auth.py` | Claude credentials: saved key, environment, or `ant` profile |
 | `web/server.py` | Standard-library HTTP server and job queue |
 | `web/static/` | The single-page UI |
@@ -368,7 +374,8 @@ Lawn/
   Semantics.lean   argument graph, grounded extension, verdicts
   Burden.lean      resolving unresolved disputes against the burdened party
   Ledger.lean      what a conclusion rests on, or turns on
-  Command.lean     the `ledger` tactic and `#ledger` command
+  Export.lean      a theory as JSON, for tools
+  Command.lean     the `ledger` tactic, `#ledger` and `#lawn_export`
 Library/California/SecurityDeposit/
   Statute.lean     §1950.5 vocabulary and rules
   Scenario.lean    intake, outcome, report

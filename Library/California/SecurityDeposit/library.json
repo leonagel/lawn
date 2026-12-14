@@ -1,0 +1,13 @@
+{
+  "name": "California security deposits",
+  "description": "Cal. Civ. Code §1950.5 as amended effective January 1, 2026: permitted deductions, wear and tear, the deposit cap, the initial inspection, the 21-day itemized statement, documentation, bad-faith forfeiture and damages, and successor landlords.",
+  "modules": [
+    "Library.California.SecurityDeposit.Scenario"
+  ],
+  "namespace": "Lawn.CA.SecurityDeposit",
+  "sources": [
+    "Statute.lean",
+    "Scenario.lean"
+  ],
+  "guide": "Prefer describing the tenancy as a `Scenario` and using its theory: `def tenancy : Scenario := { … }` then `def theory : Theory := tenancy.theory`. Amounts are `Cents` (whole cents), dates are `⟨year, month, day⟩`, and each issue is a `Fact` (`.agreed b`, `.found b`, `.disputed`, `.unaddressed`); the library already assigns the burden of proof for each issue. Ask questions with the library's atoms, e.g. `#ledger theory ⊢ .pos (valid \"carpet\")`, `.pos statutoryDamages`, `.pos excessSecurity`, `.pos (jointlyLiable \"oak_llc\" \"olivia\")`. To add law the library lacks, extend it: `def theory : Theory := { tenancy.theory with rules := tenancy.theory.rules ++ [ … ], premises := tenancy.theory.premises ++ [ … ] }`. The library's authorities are statutes taken from the current text, so they need no review; mark only what you add."
+}

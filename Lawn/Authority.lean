@@ -40,9 +40,12 @@ structure Authority where
   jurisdiction : String := ""
   /-- Enactment or decision date as `yyyymmdd`; `0` if unknown. -/
   enacted : Nat := 0
+  /-- The citation should be checked by a person: for example, it was supplied
+  by an automated formalizer and not taken from the case materials. -/
+  needsReview : Bool := false
   deriving DecidableEq, Repr, Inhabited
 
 instance : ToString Authority where
-  toString a := s!"{a.cite} [{a.level}]"
+  toString a := s!"{a.cite} [{a.level}]{if a.needsReview then " (verify)" else ""}"
 
 end Lawn

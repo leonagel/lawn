@@ -20,10 +20,19 @@
   <!-- 1. Text -->
   <section class="panel" id="panel-text">
     <div class="panel-head">
-      <h2><span class="step">1</span>Describe the law and the facts</h2>
+      <h2><span class="step">1</span>Your case</h2>
       <select id="examples" aria-label="Load an example"><option value="">Examples…</option></select>
     </div>
-    <textarea id="text" spellcheck="true" placeholder="Paste a statute, describe the facts and the dispute, and ask the question you want answered. Claude formalizes it into rules, exceptions and premises; Lean checks the result."></textarea>
+    <label class="field field-facts" for="facts">
+      <span class="field-label">Facts</span>
+      <span class="field-hint">What happened: the parties, the events, the documents, and what each side says. Mark what is agreed and what is disputed.</span>
+      <textarea id="facts" spellcheck="true" placeholder="A tenant moved out of an apartment in Oakland, California on March 1, 2026, leaving a $2,000 deposit. On March 15 the landlord kept $600 for new carpet…"></textarea>
+    </label>
+    <label class="field field-questions" for="questions">
+      <span class="field-label">Legal questions</span>
+      <span class="field-hint">What you want answered. Name the law if you know it. Otherwise Claude identifies it and marks it for you to verify.</span>
+      <textarea id="questions" spellcheck="true" placeholder="Is the tenant entitled to the $600 back under California Civil Code §1950.5?"></textarea>
+    </label>
     <div class="row">
       <button id="btn-formalize" class="primary">Formalize with Claude</button>
       <span class="hint">⌘↵</span>
@@ -34,7 +43,7 @@
       <textarea id="instruction" rows="3" placeholder="e.g. Treat the trial use as an acceptance. Split the damages rule by category. Add a query for the bad-faith penalty."></textarea>
       <div class="row">
         <button id="btn-revise">Revise with Claude</button>
-        <span id="edited-note" class="hint" hidden>Your Lean edits will be sent along.</span>
+        <span id="edited-note" class="hint" hidden>Claude revises the current Lean, including your unchecked edits.</span>
       </div>
     </div>
   </section>
@@ -54,7 +63,7 @@
     <div id="drawer" class="drawer">
       <button id="drawer-toggle" class="drawer-bar" aria-expanded="false" aria-controls="drawer-body">
         <span class="chev">▸</span><span class="drawer-title">Lean source</span><span class="sub">debug</span>
-        <span id="lean-dirty" class="chip open" hidden>edited by hand</span>
+        <span id="lean-dirty" class="chip open" hidden>changed since last check</span>
       </button>
       <div id="drawer-body" class="drawer-body" hidden>
         <textarea id="lean" class="code" spellcheck="false" placeholder="Lean source. Edit it directly and press Check."></textarea>

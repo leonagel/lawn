@@ -38,7 +38,12 @@ h3 { font: 600 13px var(--sans); margin: 0 0 6px; }
 .step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 11px; }
 
 #panel-text { padding-bottom: 12px; }
-#panel-text > textarea { flex: 1; margin: 12px 14px 8px; }
+.field { display: flex; flex-direction: column; gap: 3px; margin: 12px 14px 0; min-height: 0; }
+.field-facts { flex: 3; }
+.field-questions { flex: 1.3; margin-bottom: 10px; }
+.field-label { font: 600 12.5px var(--sans); }
+.field-hint { font-size: 12px; color: var(--muted); }
+.field textarea { flex: 1; margin-top: 4px; min-height: 70px; }
 textarea { width: auto; resize: none; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 14px/1.55 var(--serif); color: var(--ink); background: #fffefb; }
 textarea:focus, select:focus, button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
 textarea.code { font: 12.5px/1.5 var(--mono); background: #fbfbf9; white-space: pre; overflow: auto; tab-size: 2; flex: 1; margin: 12px 14px 8px; }
@@ -212,3 +217,8 @@ dialog::backdrop { background: rgba(30, 28, 24, .35); }
 .key-row input { flex: 1; font: 13px var(--mono); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; }
 button.danger { color: var(--error); padding-left: 0; }
 code { font: 12px var(--mono); background: #f2efe7; border-radius: 4px; padding: 0 4px; }
+
+.auth-badge.supplied { border: 1px dashed #d9a441; }
+.verify { font: 700 9.5px var(--sans); text-transform: uppercase; letter-spacing: .05em; background: var(--open); color: #fff; border-radius: 4px; padding: 0 4px; margin-right: 5px; vertical-align: 1px; }
+.verify-count { color: var(--open); text-transform: none; letter-spacing: 0; font-weight: 600; }
+.banner.bad { background: var(--error-bg); color: var(--error); }
