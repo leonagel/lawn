@@ -35,7 +35,7 @@ const litHtml = (lit) => `<span class="lit${isNeg(lit) ? " neg" : ""}">${esc(lit
 
 async function api(path, body) {
   const res = await fetch(path, body === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: { "Content-Type": "application/json", "X-Lawn": "1" }, body: JSON.stringify(body),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || res.statusText);
@@ -63,54 +63,207 @@ function refreshDirty() {
   $("#btn-download").disabled = !$("#lean").value.trim();
 }
 
-// ---------- theory view ----------
+// ---------- literals ----------
+// "¬pred(a, ?x)" → { neg, pred, args: [{ name, isVar }] }
+function parseLit(lit) {
+  const m = /^\s*(¬|!|~|not\s+)?\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(([^()]*)\))?\s*$/.exec(lit || "");
+  if (!m) return { neg: false, pred: lit || "", args: [] };
+  const args = (m[3] || "").split(",").map((x) => x.trim()).filter(Boolean)
+    .map((x) => (x.startsWith("?") ? { name: x.slice(1), isVar: true } : { name: x, isVar: false }));
+  return { neg: !!m[1], pred: m[2], args };
+}
+// The form Lean prints: `¬pred(a, b)`.
+const litKey = (l) => (l.neg ? "¬" : "") + l.pred + (l.args.length ? `(${l.args.map((a) => (a.isVar ? "?" : "") + a.name).join(", ")})` : "");
+const humanize = (pred) => pred.replace(/_/g, " ");
+
+// Does the pattern (may have variables) match the ground literal?
+function matches(pattern, ground) {
+  if (pattern.neg !== ground.neg || pattern.pred !== ground.pred || pattern.args.length !== ground.args.length) return false;
+  const bind = {};
+  return pattern.args.every((a, i) => {
+    const g = ground.args[i].name;
+    if (!a.isVar) return a.name === g;
+    if (bind[a.name] === undefined) { bind[a.name] = g; return true; }
+    return bind[a.name] === g;
+  });
+}
+
+function pill(lit, { verdict = null, extraClass = "" } = {}) {
+  const l = typeof lit === "string" ? parseLit(lit) : lit;
+  const args = l.args.map((a) => `<span class="arg${a.isVar ? " var" : ""}">${a.isVar ? "?" : ""}${esc(a.name)}</span>`).join("");
+  return `<span class="pill${l.neg ? " neg" : ""}${verdict ? " v-" + verdict : ""} ${extraClass}" data-pred="${esc(l.pred)}" title="${esc(litKey(l))}">${l.neg ? '<span class="not">not</span>' : ""}<span class="pw">${esc(humanize(l.pred))}</span>${args}</span>`;
+}
+
+const verdictChip = (v, label = "") => (v ? `<span class="chip ${v}">${label ? `<span class="chip-label">${label}</span> ` : ""}${v}</span>` : "");
+
+// ---------- verdicts from the last check ----------
+// literal (Lean's printed form) → { record, burden }
+function verdictMaps() {
+  const summary = new Map(), queries = new Map();
+  for (const m of state.check?.messages || []) {
+    if (!m.source.startsWith("#ledger")) continue;
+    if (!m.source.includes("⊢")) {
+      for (const line of m.text.split("\n")) {
+        const r = /^\s+(accepted|open|rejected)\s+(accepted|open|rejected)\s+(.+?)\s*$/.exec(line);
+        if (r) summary.set(r[3], { record: r[1], burden: r[2] });
+      }
+    } else if (!m.source.includes(" expect ")) {
+      const v = verdictOf(m.text);
+      if (v) queries.set(friendly(m.source), v);
+    }
+  }
+  return { summary, queries };
+}
+
+// ---------- theory view (blocks) ----------
+const LEVEL_RANK = { constitution: 5, statute: 4, regulation: 3, bindingPrecedent: 2, persuasivePrecedent: 1, secondary: 0 };
+const LEVEL_LABEL = { constitution: "constitution", statute: "statute", regulation: "regulation", bindingPrecedent: "binding precedent", persuasivePrecedent: "persuasive precedent", secondary: "secondary" };
+
 function renderTheory() {
   const t = state.theory;
   $("#theory-empty").hidden = !!t;
   $("#theory-view").hidden = !t;
   $("#revise-box").hidden = !t;
+  $("#legend").hidden = !t;
   if (!t) return;
+
   const auth = Object.fromEntries((t.authorities || []).map((a) => [a.id, a]));
-  const authLabel = (id) => (auth[id] ? auth[id].cite : id);
+  const { summary, queries } = verdictMaps();
+  const derived = [...summary.entries()].map(([k, v]) => ({ lit: parseLit(k), key: k, ...v }));
+  const rules = t.rules || [];
+  const byId = Object.fromEntries(rules.map((r) => [r.id, r]));
+  const exceptionsOf = {};
+  for (const r of rules) if (r.exception_of && byId[r.exception_of]) (exceptionsOf[r.exception_of] ||= []).push(r);
+
+  const authBadge = (id) => {
+    const a = auth[id];
+    if (!a) return `<span class="auth-badge">${esc(id)}</span>`;
+    return `<span class="auth-badge lvl-${esc(a.level)}" title="${esc(LEVEL_LABEL[a.level] || a.level)}">${esc(a.cite)}</span>`;
+  };
+
+  // Who wins when two rules reach opposite conclusions.
+  function prevails(r1, r2) {
+    const pr = t.priorities || [];
+    if (pr.some((p) => p.winner === r1.id && p.loser === r2.id)) return [r1, "explicit priority"];
+    if (pr.some((p) => p.winner === r2.id && p.loser === r1.id)) return [r2, "explicit priority"];
+    const a1 = auth[r1.authority] || {}, a2 = auth[r2.authority] || {};
+    const k1 = LEVEL_RANK[a1.level] ?? 0, k2 = LEVEL_RANK[a2.level] ?? 0;
+    if (k1 !== k2) return k1 > k2 ? [r1, `${LEVEL_LABEL[a1.level]} outranks ${LEVEL_LABEL[a2.level]}`] : [r2, `${LEVEL_LABEL[a2.level]} outranks ${LEVEL_LABEL[a1.level]}`];
+    if ((a1.enacted || 0) !== (a2.enacted || 0)) return (a1.enacted || 0) > (a2.enacted || 0) ? [r1, "later in time"] : [r2, "later in time"];
+    return [null, "neither is preferred, so they defeat each other"];
+  }
+
+  function derivedRows(patternLit) {
+    const pat = parseLit(patternLit);
+    const rows = derived.filter((d) => matches(pat, d.lit));
+    if (!rows.length) return state.check ? `<div class="derived none">Lean derived no instance of this conclusion.</div>` : "";
+    const show = (d) => d.lit.pred === "applicable" && d.lit.neg && d.lit.args.length
+      ? `<span class="pill excepts v-${d.record}">rule <span class="rid">${esc(d.lit.args[0].name)}</span> does not apply${d.lit.args.length > 1 ? ` to ${d.lit.args.slice(1).map((a) => `<span class="arg">${esc(a.name)}</span>`).join("")}` : ""}</span>`
+      : pill(d.lit, { verdict: d.record });
+    return `<div class="derived">${rows.map((d) => `<div class="derived-row"><span class="derived-arrow">⤷</span>${show(d)}<span class="verdicts">${verdictChip(d.record, "record")}${d.burden !== d.record ? verdictChip(d.burden, "on burden") : ""}</span></div>`).join("")}</div>`;
+  }
+
+  function ruleBlock(r) {
+    const ex = !!r.exception_of;
+    const ifs = (r.antecedents || []).map((l) => pill(l)).join('<span class="and">and</span>') || '<span class="sub">always</span>';
+    let then, rowsFor;
+    if (ex) {
+      const target = byId[r.exception_of];
+      const args = (r.exception_args || []).map((x) => `<span class="arg${x.startsWith("?") ? " var" : ""}">${esc(x)}</span>`).join("");
+      then = `<span class="pill excepts">rule <span class="rid">${esc(r.exception_of)}</span>${target?.name ? `<span class="pw">${esc(target.name)}</span>` : ""} does not apply${args ? ` to ${args}` : ""}</span>`;
+      rowsFor = `¬applicable(${[r.exception_of, ...(r.exception_args || [])].join(", ")})`;
+    } else {
+      then = pill(r.conclusion);
+      rowsFor = r.conclusion;
+    }
+    const conflicts = ex ? [] : rules.filter((o) => !o.exception_of && o.id !== r.id && (() => {
+      const a = parseLit(r.conclusion), b = parseLit(o.conclusion);
+      return a.pred === b.pred && a.neg !== b.neg && a.args.length === b.args.length;
+    })());
+    const conflictHtml = conflicts.map((o) => {
+      const [w, why] = prevails(r, o);
+      return `<div class="conflict">⇄ Conflicts with <span class="rid">${esc(o.id)}</span>: ${w ? `<b>${esc(w.id)}</b> prevails (${esc(why)})` : esc(why)}</div>`;
+    }).join("");
+    const kids = exceptionsOf[r.id] || [];
+    const unless = kids.length ? `<div class="unless">${kids.map((k) => `<div class="unless-row"><span class="kw kw-unless">UNLESS</span>${ruleBlock(k)}</div>`).join("")}</div>` : "";
+    return `<div class="block rule${ex ? " exception" : ""}" data-rule="${esc(r.id)}">
+      <div class="block-head"><span class="rid">${esc(r.id)}</span><span class="bname">${esc(r.name || "")}</span>${authBadge(r.authority)}</div>
+      <div class="slot"><span class="kw kw-if">IF</span><div class="pills">${ifs}</div></div>
+      <div class="slot"><span class="kw kw-then">THEN</span><div class="pills">${then}</div></div>
+      ${derivedRows(rowsFor)}${conflictHtml}${unless}
+    </div>`;
+  }
+
   const parts = [];
-  parts.push(`<div><h3 class="t-title">${esc(t.title)}</h3><p class="t-summary">${esc(t.summary)}</p></div>`);
+  if (leanDirty()) parts.push(`<div class="banner">These blocks show the last formalization. The Lean source has been edited by hand since; check it or ask Claude to revise to bring them back in sync.</div>`);
+  parts.push(`<div class="block header-block"><h3 class="t-title">${esc(t.title)}</h3><p class="t-summary">${esc(t.summary)}</p></div>`);
   if (t.notes?.length) {
-    parts.push(`<div><div class="section-label">Review these choices</div><ul class="notes">${t.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`);
+    parts.push(`<div class="block notes-block"><div class="section-label">Review these choices</div><ul>${t.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`);
   }
-  if (t.rules?.length) {
-    const rules = t.rules.map((r) => {
-      const ex = !!r.exception_of;
-      const ifs = (r.antecedents || []).map(litHtml).join(" <span class='kw'>and</span> ");
-      const then = ex
-        ? `<span class="kw">then</span> rule <span class="rid">${esc(r.exception_of)}</span> does not apply${r.exception_args?.length ? ` to (${esc(r.exception_args.join(", "))})` : ""}`
-        : `<span class="kw">then</span> ${litHtml(r.conclusion)}`;
-      return `<div class="card${ex ? " exception" : ""}">
-        <div class="rule-head"><span class="rid">${esc(r.id)}</span>${ex ? '<span class="chip open">exception</span>' : ""}<span class="rname">${esc(r.name)}</span><span class="auth">${esc(authLabel(r.authority))}</span></div>
-        <div class="logic"><span class="kw">if</span> ${ifs || "<span class='sub'>always</span>"}<br>${then}</div></div>`;
-    }).join("");
-    parts.push(`<div><div class="section-label">Rules</div>${rules}</div>`);
-  }
-  if (t.priorities?.length) {
-    parts.push(`<div><div class="section-label">Priorities</div>${t.priorities.map((p) => `<span class="rid">${esc(p.winner)}</span> prevails over <span class="rid">${esc(p.loser)}</span>`).join("<br>")}</div>`);
-  }
-  if (t.premises?.length) {
-    const rows = t.premises.map((p) => {
-      const extra = p.kind === "alleged" ? `<div class="sub">burden: ${esc(p.burden)}${p.standard !== "preponderance" ? `, ${esc(p.standard)}` : ""}</div>`
-        : p.kind === "interpretation" ? `<div class="sub">${esc(authLabel(p.authority))}</div>` : "";
-      return `<tr><td class="mono">${litHtml(p.claim)}</td><td><span class="chip ${esc(p.kind)}">${esc(p.kind)}</span>${extra}</td><td>${esc(p.note)}</td></tr>`;
-    }).join("");
-    parts.push(`<div><div class="section-label">Premises</div><table><thead><tr><th>Claim</th><th>Status</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>`);
-  }
-  if (t.authorities?.length) {
-    const rows = t.authorities.map((a) => `<tr><td class="mono">${esc(a.id)}</td><td>${esc(a.cite)}</td><td><span class="chip">${esc(a.level)}</span></td></tr>`).join("");
-    parts.push(`<div><div class="section-label">Authorities</div><table><tbody>${rows}</tbody></table></div>`);
-  }
+
+  // Questions first: they are what the person asked.
   if (t.queries?.length) {
-    const rows = t.queries.map((q) => `<tr><td>${esc(q.question)}</td><td class="mono">${litHtml(q.claim)}</td><td>${q.expect !== "none" ? `<span class="chip ${esc(q.expect)}">${esc(q.expect)}</span>` : ""}</td></tr>`).join("");
-    parts.push(`<div><div class="section-label">Questions · Claude's prediction</div><table><tbody>${rows}</tbody></table></div>`);
+    const qs = t.queries.map((q) => {
+      const key = litKey(parseLit(q.claim));
+      const s = summary.get(key);
+      const record = queries.get(key) || s?.record || null;
+      const burden = s?.burden || null;
+      const predicted = q.expect !== "none" ? q.expect : null;
+      const status = !record || !predicted ? "" : record === predicted
+        ? `<span class="match ok" title="Claude's prediction matches Lean">✓</span>`
+        : `<span class="match bad" title="Claude predicted ${esc(predicted)}; Lean computed ${esc(record)}">≠</span>`;
+      return `<div class="block question">
+        <div class="q-text">${esc(q.question)}</div>
+        <div class="q-row">${pill(q.claim, { verdict: record })}</div>
+        <div class="q-verdicts">${predicted ? `<span class="pred">Claude predicted ${verdictChip(predicted)}</span>` : ""}${record ? `<span class="pred">Lean: ${verdictChip(record, "record")}${burden && burden !== record ? verdictChip(burden, "on burden") : ""}</span>` : state.check ? "" : '<span class="sub">Not checked yet</span>'}${status}</div>
+      </div>`;
+    }).join("");
+    parts.push(`<div class="group"><div class="section-label">Questions</div>${qs}</div>`);
+  }
+
+  const tops = rules.filter((r) => !r.exception_of || !byId[r.exception_of]);
+  if (tops.length) parts.push(`<div class="group"><div class="section-label">Rules</div>${tops.map(ruleBlock).join("")}</div>`);
+
+  // Facts: disputes as two-sided blocks, the rest by status.
+  const premises = t.premises || [];
+  const atomKey = (p) => { const l = parseLit(p.claim); return l.pred + "(" + l.args.map((a) => a.name).join(",") + ")"; };
+  const groups = {};
+  for (const p of premises) (groups[atomKey(p)] ||= []).push(p);
+  const disputed = new Set();
+  const disputes = [];
+  for (const ps of Object.values(groups)) {
+    const pos = ps.filter((p) => !parseLit(p.claim).neg), neg = ps.filter((p) => parseLit(p.claim).neg);
+    if (pos.length && neg.length) { ps.forEach((p) => disputed.add(p)); disputes.push({ pos, neg }); }
+  }
+  const side = (p) => `<div class="side">${pill(p.claim)}<div class="fact-meta">${factBadges(p)}</div>${p.note ? `<div class="fact-note">${esc(p.note)}</div>` : ""}</div>`;
+  function factBadges(p) {
+    const b = [`<span class="chip ${esc(p.kind)}">${esc(p.kind)}</span>`];
+    if (p.kind === "alleged") b.push(p.burden !== "nobody" ? `<span class="chip burden">${esc(p.burden)} must prove</span>` : `<span class="chip">no burden</span>`);
+    if (p.kind === "alleged" && p.standard !== "preponderance") b.push(`<span class="chip">${esc(p.standard)}</span>`);
+    if (p.kind === "interpretation") b.push(authBadge(p.authority));
+    return b.join("");
+  }
+  const factParts = disputes.map((d) => `<div class="block dispute"><div class="dispute-head">⚖ Disputed: ${pill(d.pos[0].claim)}</div><div class="sides">${d.pos.map(side).join("")}<div class="versus">vs</div>${d.neg.map(side).join("")}</div></div>`);
+  const lanes = [["stipulated", "Agreed"], ["found", "Found by the court"], ["alleged", "Alleged"], ["assumption", "Assumed"], ["interpretation", "Interpretations"]];
+  for (const [kind, label] of lanes) {
+    const ps = premises.filter((p) => p.kind === kind && !disputed.has(p));
+    if (!ps.length) continue;
+    factParts.push(`<div class="block facts"><div class="lane-label">${label}</div><div class="fact-list">${ps.map((p) => `<div class="fact">${pill(p.claim)}${kind === "alleged" || kind === "interpretation" ? `<span class="fact-meta">${factBadges(p)}</span>` : ""}${p.note ? `<span class="fact-note">${esc(p.note)}</span>` : ""}</div>`).join("")}</div></div>`);
+  }
+  if (factParts.length) parts.push(`<div class="group"><div class="section-label">Facts</div>${factParts.join("")}</div>`);
+
+  if (t.authorities?.length) {
+    parts.push(`<details class="group authorities"><summary class="section-label">Authorities (${t.authorities.length})</summary>${t.authorities.map((a) => `<div class="auth-row">${authBadge(a.id)}<span class="sub">${esc(LEVEL_LABEL[a.level] || a.level)}${a.jurisdiction ? " · " + esc(a.jurisdiction) : ""}${a.enacted ? " · " + a.enacted : ""}</span></div>`).join("")}</details>`);
   }
   $("#theory-view").innerHTML = parts.join("");
 }
+
+// Hovering a claim highlights every claim with the same predicate.
+document.addEventListener("mouseover", (e) => {
+  const p = e.target.closest?.(".pill[data-pred]");
+  document.querySelectorAll(".pill.linked").forEach((x) => x.classList.remove("linked"));
+  if (p) document.querySelectorAll(`.pill[data-pred="${CSS.escape(p.dataset.pred)}"]`).forEach((x) => x.classList.add("linked"));
+});
 
 // ---------- results ----------
 function verdictOf(text) {
@@ -223,10 +376,12 @@ function applyResult(res) {
 async function formalizeText() {
   const text = $("#text").value.trim();
   if (!text || state.busy) return;
+  if (state.auth && !state.auth.connected) { openAuth(); return; }
   try {
     applyResult(await runJob(() => api("/api/formalize", { text })));
   } catch (e) {
     setStatus("bad", "✗ Formalization failed", e.message);
+    if (/connect claude|credentials/i.test(e.message)) { refreshAuth(true); openAuth(); }
   }
 }
 
@@ -241,6 +396,7 @@ async function revise() {
     $("#instruction").value = "";
   } catch (e) {
     setStatus("bad", "✗ Revision failed", e.message);
+    if (/connect claude|credentials/i.test(e.message)) { refreshAuth(true); openAuth(); }
   }
 }
 
@@ -253,6 +409,7 @@ async function checkLean() {
   try {
     state.check = await api("/api/check", { lean });
     renderResults();
+    renderTheory();
     save();
   } catch (e) {
     setStatus("bad", "✗ Check failed", e.message);
@@ -282,11 +439,13 @@ function reset() {
 }
 
 // ---------- wiring ----------
-document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
-  $("#tab-theory").hidden = b.dataset.tab !== "theory";
-  $("#tab-lean").hidden = b.dataset.tab !== "lean";
-}));
+function setDrawer(open) {
+  $("#drawer").classList.toggle("open", open);
+  $("#drawer-body").hidden = !open;
+  $("#drawer-toggle").setAttribute("aria-expanded", String(open));
+  localStorage.setItem("lawn.drawer", open ? "1" : "");
+}
+$("#drawer-toggle").addEventListener("click", () => setDrawer(!$("#drawer").classList.contains("open")));
 $("#btn-formalize").addEventListener("click", formalizeText);
 $("#btn-revise").addEventListener("click", revise);
 $("#btn-check").addEventListener("click", checkLean);
@@ -303,11 +462,70 @@ $("#lean").addEventListener("keydown", (e) => {
   }
 });
 $("#lean").addEventListener("input", () => { refreshDirty(); save(); });
+$("#lean").addEventListener("change", renderTheory);
 $("#text").addEventListener("input", save);
+
+
+// ---------- Claude connection ----------
+function showAuth(st) {
+  state.auth = st;
+  const btn = $("#btn-auth");
+  btn.classList.toggle("connected", !!st.connected);
+  btn.classList.toggle("disconnected", !st.connected);
+  $("#auth-label").textContent = st.connected ? "Claude connected" : "Connect Claude";
+  btn.title = st.connected ? `Using ${st.source}${st.key_hint ? " " + st.key_hint : ""}` : st.detail || "Not connected";
+  const box = $("#auth-status");
+  if (st.connected) {
+    box.className = "status ok";
+    box.innerHTML = `✓ Connected to ${esc(st.model)}<span class="detail">Using ${esc(st.source)}${st.key_hint ? " " + esc(st.key_hint) : ""}.</span>`;
+  } else {
+    box.className = "status warn";
+    box.innerHTML = `Not connected<span class="detail">${esc(st.detail || "No credentials found.")}</span>`;
+  }
+  $("#btn-forget-key").hidden = !st.key_hint;
+}
+
+async function refreshAuth(refresh = false) {
+  try { showAuth(await api("/api/auth" + (refresh ? "?refresh" : ""))); }
+  catch (e) { showAuth({ connected: false, detail: e.message }); }
+}
+
+function openAuth() { $("#auth-dialog").showModal(); }
+
+async function saveKey() {
+  const key = $("#api-key").value.trim();
+  if (!key) return;
+  const btn = $("#btn-save-key");
+  btn.disabled = true; btn.textContent = "Checking…";
+  try {
+    showAuth(await api("/api/auth", { api_key: key }));
+    $("#api-key").value = "";
+    setTimeout(() => $("#auth-dialog").close(), 700);
+  } catch (e) {
+    const box = $("#auth-status");
+    box.className = "status bad";
+    box.innerHTML = `✗ That key didn't work<span class="detail">${esc(e.message)}</span>`;
+  } finally {
+    btn.disabled = false; btn.textContent = "Check and save";
+  }
+}
+
+$("#btn-auth").addEventListener("click", () => { openAuth(); refreshAuth(true); });
+$("#btn-auth-recheck").addEventListener("click", async () => {
+  $("#auth-status").className = "status busy"; $("#auth-status").textContent = "Checking…";
+  await refreshAuth(true);
+});
+$("#btn-save-key").addEventListener("click", saveKey);
+$("#api-key").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveKey(); } });
+$("#btn-forget-key").addEventListener("click", async () => {
+  if (confirm("Delete the saved API key from this computer?")) showAuth(await api("/api/auth/forget", {}));
+});
 
 (async function init() {
   load();
-  renderTheory(); renderResults(); refreshDirty();
+  setDrawer(!!localStorage.getItem("lawn.drawer"));
+  refreshAuth();
+  renderResults(); renderTheory(); refreshDirty();
   try {
     const examples = await api("/api/examples");
     const sel = $("#examples");

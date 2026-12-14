@@ -10,6 +10,11 @@ Serves the UI on http://127.0.0.1:8765 (localhost only). Endpoints:
     POST /api/render     {theory}                                 → {lean} | {error}
     POST /api/check      {lean}                                   → check result
     GET  /api/examples                                            → [{name, text}]
+    GET  /api/auth[?refresh]                                      → credential status
+    POST /api/auth       {api_key}                                → validate and save the key
+    POST /api/auth/forget                                         → delete the saved key
+
+POST requests must carry `X-Lawn: 1`.
 """
 
 from __future__ import annotations
@@ -27,6 +32,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import auth  # noqa: E402
 import checker  # noqa: E402
 import formalize  # noqa: E402
 import leangen  # noqa: E402
@@ -98,6 +104,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({k: v for k, v in job.items() if k != "started"})
         if path == "/api/examples":
             return self._json(_examples())
+        if path == "/api/auth":
+            return self._json(auth.status(refresh="refresh" in self.path))
         file = (STATIC / (path.lstrip("/") or "index.html")).resolve()
         if not str(file).startswith(str(STATIC)) or not file.is_file():
             return self._send(404, b"not found", "text/plain")
@@ -106,10 +114,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?")[0]
+        # Only the UI sends this header. Browsers won't let another site add it
+        # to a cross-origin request without a CORS preflight, which we never
+        # answer, so other pages can't drive this server.
+        if self.headers.get("X-Lawn") != "1":
+            return self._json({"error": "missing X-Lawn header"}, 403)
         try:
             body = self._body()
         except json.JSONDecodeError:
             return self._json({"error": "invalid JSON"}, 400)
+        if path == "/api/auth":
+            try:
+                return self._json(auth.save_key(body.get("api_key", "")))
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
+        if path == "/api/auth/forget":
+            return self._json(auth.forget_key())
         if path == "/api/formalize":
             text = body.get("text", "").strip()
             if not text:

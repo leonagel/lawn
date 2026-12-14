@@ -274,19 +274,38 @@ on it.** Case law, the successor provisions other than (k)(1) and (k)(3),
 2. **Formalize with Claude.** Claude (`claude-opus-5-5`) turns the text into a
    theory: authorities, rules with variables, exceptions, premises with their
    status and burden, and the questions to check, each with Claude's predicted
-   verdict. Interpretive choices it made appear under **Review these choices**.
-3. **Check.** The theory is rendered to Lean and checked by the kernel. If Lean
-   rejects it, for example because of an unbound variable, Claude repairs it
-   (at most twice). The results panel shows every conclusion's verdict, as the
-   record stands and on the burden of proof, plus the full ledger for each
-   question.
+   verdict.
+3. **Read it as blocks.** The formalization panel shows:
+   - **questions**, with Claude's prediction next to Lean's verdict;
+   - **rules** as IF / THEN blocks of claim pills, with their exceptions nested
+     inside as UNLESS blocks, and conflicts between rules shown together with
+     which rule prevails and why;
+   - **facts**, grouped as agreed, found or alleged, with each disputed fact as
+     a two-sided block that shows who must prove it;
+   - Claude's interpretive choices, under **Review these choices**.
+
+   After a check, every THEN shows the instances Lean derived and their
+   verdicts, both as the record stands and on the burden of proof. Hovering a
+   claim highlights the same predicate everywhere it appears.
+4. **Check.** The theory is rendered to Lean and checked by the kernel. If Lean
+   rejects it, Claude repairs it (at most twice). The results panel holds the
+   full ledgers.
 
 When a formal verdict differs from Claude's prediction, it is flagged, not
-silently fixed. Either the theory or the prediction is wrong, and that is for
-you to judge. You can ask Claude to **revise** in plain words, or edit the
-generated Lean directly and re-check. Hand edits are passed along on the next
-revision. **Download .lean** saves the theory as a file you can keep in the
-repo.
+silently fixed. You can ask Claude to **revise** in plain words, or open the
+**Lean source** drawer at the bottom of the panel (a debug view, closed by
+default) to edit the generated Lean and re-check. **Download .lean** saves
+the file.
+
+**Connecting to Claude.** The button at the top right shows whether Claude is
+connected, and opens a dialog with two options:
+- sign in with `ant auth login` in a terminal, then click **Check again**;
+- paste an API key. lawn validates it with a request that uses no tokens, then
+  saves it in `~/.config/lawn/credentials.json` (owner-only permissions,
+  outside the repo).
+
+`ANTHROPIC_API_KEY` in the environment also works. A key saved in the UI takes
+precedence over the environment, and **Forget the saved key** removes it.
 
 ### Running it
 
@@ -299,15 +318,13 @@ web/.venv/bin/pip install -r web/requirements.txt
 ```
 
 ```bash
-ant auth login   # or set ANTHROPIC_API_KEY
-```
-
-```bash
 web/.venv/bin/python web/server.py
 ```
 
-Then open <http://127.0.0.1:8765>. The server builds `Lawn` on start, listens
-on localhost only, and checks drafts in `web/.work/`. Requests use adaptive
+Then open <http://127.0.0.1:8765> and connect Claude from the top-right button. The server builds `Lawn` on start, listens
+on localhost only, accepts POST requests only from its own page (they carry
+an `X-Lawn` header that other sites can't add), and checks drafts in
+`web/.work/`. Requests use adaptive
 thinking at high effort, prompt caching for the system prompt, and the API's
 server-side refusal fallback (`fallbacks: "default"`).
 
@@ -318,6 +335,7 @@ server-side refusal fallback (`fallbacks: "default"`).
 | `web/leangen.py` | Theory JSON → Lean source |
 | `web/checker.py` | Runs `lake env lean --json` and classifies messages |
 | `web/formalize.py` | Claude call, render, check, repair loop |
+| `web/auth.py` | Claude credentials: saved key, environment, or `ant` profile |
 | `web/server.py` | Standard-library HTTP server and job queue |
 | `web/static/` | The single-page UI |
 

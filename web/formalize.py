@@ -16,11 +16,12 @@ from typing import Callable
 
 import anthropic
 
+import auth
 import checker
 import leangen
 from schema import THEORY_SCHEMA
 
-MODEL = "claude-opus-5-5"
+MODEL = auth.MODEL
 MAX_REPAIRS = 2
 HERE = Path(__file__).resolve().parent
 
@@ -34,22 +35,12 @@ class FormalizerError(Exception):
     """A failure to show the person, in plain words."""
 
 
-_client: anthropic.Anthropic | None = None
-
-
-def client() -> anthropic.Anthropic:
-    global _client
-    if _client is None:
-        _client = anthropic.Anthropic()
-    return _client
-
-
 def _ask(user_content: str, progress: Progress) -> dict:
     """One Claude call. Returns the theory JSON."""
     progress("Claude is reading and formalizing…")
     chars = 0
     try:
-        with client().beta.messages.stream(
+        with auth.client().beta.messages.stream(
             model=MODEL,
             max_tokens=64000,
             betas=["server-side-fallback-2026-07-01"],
@@ -70,8 +61,8 @@ def _ask(user_content: str, progress: Progress) -> dict:
             message = stream.get_final_message()
     except anthropic.AuthenticationError:
         raise FormalizerError(
-            "No valid Claude credentials. Run `ant auth login`, or set ANTHROPIC_API_KEY, "
-            "then restart the server.") from None
+            "Claude rejected the credentials. Connect Claude (top right) to sign in "
+            "or paste an API key.") from None
     except anthropic.PermissionDeniedError as e:
         raise FormalizerError(f"The credentials can't use {MODEL}: {e.message}") from None
     except anthropic.RateLimitError:
@@ -86,8 +77,8 @@ def _ask(user_content: str, progress: Progress) -> dict:
         # The zero-argument client found no credentials at all.
         if "api_key" in str(e) or "auth" in str(e).lower():
             raise FormalizerError(
-                "No Claude credentials found. Run `ant auth login`, or set ANTHROPIC_API_KEY, "
-                "then restart the server.") from None
+                "Claude isn't connected yet. Use Connect Claude (top right) to sign in "
+                "or paste an API key.") from None
         raise
 
     if message.stop_reason == "refusal":

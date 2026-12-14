@@ -10,6 +10,7 @@
 <header class="top">
   <div class="brand"><span class="logo">lawn</span><span class="tag">draft legal theories in plain text, check them in Lean</span></div>
   <div class="top-actions">
+    <button id="btn-auth" class="auth-btn" title="Claude API connection"><span class="dot"></span><span id="auth-label">Checking Claude…</span></button>
     <button id="btn-new" class="ghost" title="Start over">New</button>
     <button id="btn-download" class="ghost" disabled title="Download the Lean file">Download .lean</button>
   </div>
@@ -42,20 +43,25 @@
   <section class="panel" id="panel-theory">
     <div class="panel-head">
       <h2><span class="step">2</span>Formalization</h2>
-      <div class="tabs" role="tablist">
-        <button class="tab active" data-tab="theory" role="tab">Theory</button>
-        <button class="tab" data-tab="lean" role="tab">Lean</button>
-      </div>
+      <span id="legend" class="legend" hidden>
+        <span class="pill-demo">claim</span> <span class="var-demo">?var</span> stands for any matching value
+      </span>
     </div>
-    <div id="tab-theory" class="tab-body">
-      <div id="theory-empty" class="empty">The formalized theory appears here: authorities, rules, exceptions, premises and the questions to check.</div>
+    <div id="blocks" class="blocks">
+      <div id="theory-empty" class="empty">The formalized theory appears here as blocks: the rules with their exceptions, the facts and disputes, and the questions to answer.</div>
       <div id="theory-view" hidden></div>
     </div>
-    <div id="tab-lean" class="tab-body" hidden>
-      <textarea id="lean" class="code" spellcheck="false" placeholder="Lean source. Edit it directly and press Check."></textarea>
-      <div class="row">
-        <button id="btn-check">Check with Lean</button>
-        <span id="lean-dirty" class="hint" hidden>Edited by hand</span>
+    <div id="drawer" class="drawer">
+      <button id="drawer-toggle" class="drawer-bar" aria-expanded="false" aria-controls="drawer-body">
+        <span class="chev">▸</span><span class="drawer-title">Lean source</span><span class="sub">debug</span>
+        <span id="lean-dirty" class="chip open" hidden>edited by hand</span>
+      </button>
+      <div id="drawer-body" class="drawer-body" hidden>
+        <textarea id="lean" class="code" spellcheck="false" placeholder="Lean source. Edit it directly and press Check."></textarea>
+        <div class="row">
+          <button id="btn-check">Check with Lean</button>
+          <span class="hint">⌘↵</span>
+        </div>
       </div>
     </div>
   </section>
@@ -68,6 +74,33 @@
     <div id="results"></div>
   </section>
 </main>
+
+<dialog id="auth-dialog">
+  <form method="dialog" class="dialog-body" id="auth-form">
+    <div class="dialog-head">
+      <h2>Connect to Claude</h2>
+      <button value="close" class="ghost close" aria-label="Close">✕</button>
+    </div>
+    <div id="auth-status" class="status idle">Checking…</div>
+
+    <section class="auth-option">
+      <h3>Sign in with your Anthropic Console account <span class="chip accepted">recommended</span></h3>
+      <p>Run this in a terminal and finish the sign-in in your browser. No key to copy. Then check again here.</p>
+      <pre class="cmd">ant auth login</pre>
+      <button type="button" id="btn-auth-recheck">Check again</button>
+    </section>
+
+    <section class="auth-option">
+      <h3>Or paste an API key</h3>
+      <p>Create one in the <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Claude Console</a>. lawn checks it, then saves it on this computer in <code>~/.config/lawn/credentials.json</code>, readable only by you. The key never leaves this machine except in requests to the Claude API.</p>
+      <div class="key-row">
+        <input id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+        <button type="button" id="btn-save-key" class="primary">Check and save</button>
+      </div>
+      <button type="button" id="btn-forget-key" class="ghost danger" hidden>Forget the saved key</button>
+    </section>
+  </form>
+</dialog>
 
 <script src="/app.js"></script>
 </body>
