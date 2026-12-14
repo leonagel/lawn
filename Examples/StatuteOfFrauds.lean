@@ -1,4 +1,5 @@
 import Lawn
+import Library.Contracts.StatuteOfFrauds.Rules
 
 /-!
 # Example: a software deal and the statute of frauds
@@ -25,42 +26,19 @@ namespace Examples.StatuteOfFrauds
 
 def c := "c1"
 
--- Vocabulary
-def offer          : Lit := atom "offer" [c]
-def acceptance     : Lit := atom "acceptance" [c]
-def consideration  : Lit := atom "consideration" [c]
-def formed         : Lit := atom "contract_formed" [c]
-def enforceable    : Lit := atom "enforceable" [c]
-def softwareDeal   : Lit := atom "software_license" [c]
-def saleOfGoods    : Lit := atom "sale_of_goods" [c]
-def price500       : Lit := atom "price_at_least_500" [c]
-def signedWriting  : Lit := atom "signed_writing" [c]
-def partPerf       : Lit := atom "partial_performance" [c]
+-- Vocabulary and rules come from the library; these name this case's literals.
 
--- Authorities
-def restatement : Authority :=
-  { cite := "Restatement (Second) of Contracts §17", level := .secondary }
-def ucc2201 : Authority :=
-  { cite := "UCC §2-201(1)", level := .statute }
-def ucc2201_3c : Authority :=
-  { cite := "UCC §2-201(3)(c)", level := .statute }
-def advent : Authority :=
-  { cite := "Advent Sys. v. Unisys, 925 F.2d 670 (3d Cir. 1991)",
-    level := .persuasivePrecedent, enacted := 19910205 }
+def offer : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.offer c)
+def acceptance     : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.acceptance c)
+def consideration  : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.consideration c)
+def enforceable    : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.enforceable c)
+def softwareDeal   : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.softwareLicense c)
+def saleOfGoods    : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.saleOfGoods c)
+def price500       : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.priceAtLeast500 c)
+def signedWriting  : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.signedWriting c)
+def partPerf       : Lit := .pos (Lawn.Contracts.StatuteOfFrauds.goodsReceivedAccepted c)
 
-def rules : List Rule := [
-  { id := "formation", authority := restatement,
-    antecedents := [offer, acceptance, consideration], conclusion := formed },
-  { id := "enforce", authority := restatement,
-    antecedents := [formed], conclusion := enforceable },
-  { id := "software_goods", name := "software is goods", authority := advent,
-    antecedents := [softwareDeal], conclusion := saleOfGoods },
-  { id := "sof", name := "statute of frauds", authority := ucc2201,
-    antecedents := [saleOfGoods, price500, signedWriting.negate],
-    conclusion := enforceable.negate },
-  Rule.exception "sof_part_perf" "sof" ucc2201_3c [partPerf]
-    (name := "partial performance exception")
-]
+def rules : List Rule := Lawn.Contracts.StatuteOfFrauds.rules
 
 def stipulated (id : String) (l : Lit) : Premise :=
   { id, claim := l, kind := .fact .stipulated }

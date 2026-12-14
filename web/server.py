@@ -4,8 +4,12 @@
 
 Serves the UI on http://127.0.0.1:8765 (localhost only). Endpoints:
 
-    POST /api/formalize  {facts, questions}                                   → {job}
-    POST /api/revise     {facts, questions, lean, instruction, check}         → {job}
+    POST /api/formalize  {facts, questions, libraries}                        → {job}
+    POST /api/revise     {facts, questions, lean, instruction, check, libraries} → {job}
+    GET  /api/libraries                                           → [library]
+    GET  /api/libraries/<id>/source                               → {source}
+    POST /api/libraries/save   {name, description, lean}          → library
+    POST /api/libraries/delete {id}                               → {ok}
     GET  /api/jobs/<id>                                           → {status, log, result | error}
     POST /api/check      {lean}                                   → {check, view}
 
@@ -37,6 +41,7 @@ sys.path.insert(0, str(HERE))
 import auth  # noqa: E402
 import checker  # noqa: E402
 import formalize  # noqa: E402
+import libraries  # noqa: E402
 import view  # noqa: E402
 
 STATIC = HERE / "static"
@@ -111,6 +116,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(_examples())
         if path == "/api/auth":
             return self._json(auth.status(refresh="refresh" in self.path))
+        if path == "/api/libraries":
+            return self._json(libraries.all_libraries())
+        if path.startswith("/api/libraries/") and path.endswith("/source"):
+            lib_id = path[len("/api/libraries/"):-len("/source")]
+            try:
+                return self._json({"source": libraries.source_text(libraries.get([lib_id])[0])})
+            except libraries.LibraryError as e:
+                return self._json({"error": str(e)}, 404)
         file = (STATIC / (path.lstrip("/") or "index.html")).resolve()
         if not str(file).startswith(str(STATIC)) or not file.is_file():
             return self._send(404, b"not found", "text/plain")
@@ -140,14 +153,33 @@ class Handler(BaseHTTPRequestHandler):
             questions = body.get("questions", "").strip()
             if not facts or not questions:
                 return self._json({"error": "Give both the facts and the legal questions."}, 400)
-            return self._json({"job": _start_job(lambda p: formalize.run(facts, questions, p))})
+            libs = body.get("libraries") or []
+            return self._json({"job": _start_job(
+                lambda p: formalize.run(facts, questions, p, library_ids=libs))})
         if path == "/api/revise":
             if not body.get("lean", "").strip():
                 return self._json({"error": "Nothing to revise yet."}, 400)
             return self._json({"job": _start_job(lambda p: formalize.run(
                 body.get("facts", ""), body.get("questions", ""), p, lean=body["lean"],
                 instruction=body.get("instruction", ""),
-                last_check=body.get("check")))})
+                last_check=body.get("check"), library_ids=body.get("libraries") or []))})
+        if path == "/api/libraries/save":
+            lean = body.get("lean", "")
+            result = checker.check(lean)
+            if not result["ok"]:
+                return self._json({"error": "Only a draft that checks without errors can be saved "
+                                            "as a library."}, 400)
+            try:
+                return self._json(libraries.save_draft(body.get("name", ""),
+                                                       body.get("description", ""), lean))
+            except libraries.LibraryError as e:
+                return self._json({"error": str(e)}, 400)
+        if path == "/api/libraries/delete":
+            try:
+                libraries.delete(body.get("id", ""))
+                return self._json({"ok": True})
+            except libraries.LibraryError as e:
+                return self._json({"error": str(e)}, 400)
         if path == "/api/check":
             lean = body.get("lean", "")
             result = checker.check(lean)

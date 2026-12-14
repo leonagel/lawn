@@ -389,7 +389,7 @@ async function formalizeText() {
   }
   if (state.auth && !state.auth.connected) { openAuth(); return; }
   try {
-    applyResult(await runJob(() => api("/api/formalize", { facts, questions })));
+    applyResult(await runJob(() => api("/api/formalize", { facts, questions, libraries: selectedLibraries() })));
   } catch (e) {
     setStatus("bad", "✗ Formalization failed", e.message);
     if (/connect claude|credentials/i.test(e.message)) { refreshAuth(true); openAuth(); }
@@ -402,6 +402,7 @@ async function revise() {
     const res = await runJob(() => api("/api/revise", {
       facts: $("#facts").value, questions: $("#questions").value, lean: $("#lean").value,
       instruction: $("#instruction").value, check: leanDirty() ? null : state.check,
+      libraries: selectedLibraries(),
     }));
     applyResult(res);
     $("#instruction").value = "";
@@ -538,10 +539,93 @@ $("#btn-forget-key").addEventListener("click", async () => {
   if (confirm("Delete the saved API key from this computer?")) showAuth(await api("/api/auth/forget", {}));
 });
 
+// ---------- libraries ----------
+state.libraries = [];
+function selectedLibraries() {
+  const saved = localStorage.getItem("lawn.libraries");
+  // On first use, every library in the repo is selected.
+  if (saved === null) return state.libraries.filter((l) => !l.user).map((l) => l.id);
+  const ids = JSON.parse(saved);
+  return ids.filter((id) => state.libraries.some((l) => l.id === id));
+}
+function setSelected(ids) { localStorage.setItem("lawn.libraries", JSON.stringify(ids)); renderLibChips(); }
+
+function renderLibChips() {
+  const sel = selectedLibraries();
+  const names = state.libraries.filter((l) => sel.includes(l.id)).map((l) => `<span class="lib-chip">${esc(l.name)}</span>`);
+  $("#lib-chips").innerHTML = names.length ? names.join("") : '<span class="sub">Lawn only</span>';
+  $("#btn-libraries").textContent = `Libraries (${sel.length})`;
+}
+
+function renderLibList() {
+  const sel = selectedLibraries();
+  $("#lib-list").innerHTML = state.libraries.map((l) => `
+    <div class="lib-item${sel.includes(l.id) ? " on" : ""}" data-id="${esc(l.id)}">
+      <input type="checkbox" ${sel.includes(l.id) ? "checked" : ""} aria-label="Use ${esc(l.name)}">
+      <div class="lib-title">${esc(l.name)}<span class="chip">${l.user ? "saved by you" : "in the repo"}</span></div>
+      <div class="lib-actions"><button type="button" class="ghost lib-view">Source</button>${l.user ? '<button type="button" class="ghost danger lib-del">Delete</button>' : ""}</div>
+      <div class="lib-desc">${esc(l.description)}</div>
+      <div class="lib-meta sub">${l.modules.map((m) => `<code>import ${esc(m)}</code>`).join(" ")}</div>
+    </div>`).join("") || '<div class="sub">No libraries found under Library/.</div>';
+}
+
+async function loadLibraries() {
+  try { state.libraries = await api("/api/libraries"); } catch { state.libraries = []; }
+  renderLibChips(); renderLibList();
+}
+
+function openLibraries() { renderLibList(); $("#lib-save-status").textContent = ""; $("#lib-dialog").showModal(); }
+$("#btn-libraries").addEventListener("click", openLibraries);
+$("#btn-libraries-2").addEventListener("click", openLibraries);
+
+$("#lib-list").addEventListener("change", (e) => {
+  if (e.target.type !== "checkbox") return;
+  const id = e.target.closest(".lib-item").dataset.id;
+  const sel = new Set(selectedLibraries());
+  e.target.checked ? sel.add(id) : sel.delete(id);
+  setSelected([...sel]);
+  renderLibList();
+});
+$("#lib-list").addEventListener("click", async (e) => {
+  const item = e.target.closest(".lib-item");
+  if (!item) return;
+  const id = item.dataset.id;
+  if (e.target.classList.contains("lib-view")) {
+    const open = item.querySelector(".lib-source");
+    if (open) { open.remove(); return; }
+    const { source } = await api(`/api/libraries/${encodeURIComponent(id)}/source`);
+    item.insertAdjacentHTML("beforeend", `<pre class="lib-source">${esc(source)}</pre>`);
+  } else if (e.target.classList.contains("lib-del")) {
+    const lib = state.libraries.find((l) => l.id === id);
+    if (!confirm(`Delete the library "${lib.name}"? Its folder ${lib.folder} is removed from disk, and drafts that import it will stop checking.`)) return;
+    try { await api("/api/libraries/delete", { id }); await loadLibraries(); }
+    catch (err) { alert(err.message); }
+  }
+});
+$("#btn-lib-save").addEventListener("click", async () => {
+  const status = $("#lib-save-status");
+  const lean = $("#lean").value;
+  if (!lean.trim()) { status.textContent = "There is no draft to save yet."; return; }
+  if (leanDirty() || !state.check?.ok) { status.textContent = "Check the draft first: only a draft that checks without errors can be saved."; return; }
+  const btn = $("#btn-lib-save");
+  btn.disabled = true; status.textContent = "Saving and building…";
+  try {
+    const lib = await api("/api/libraries/save", { name: $("#lib-name").value, description: $("#lib-desc").value, lean });
+    await loadLibraries();
+    setSelected([...new Set([...selectedLibraries(), lib.id])]);
+    renderLibList();
+    status.textContent = `Saved as ${lib.folder}. It is selected for new drafts.`;
+    $("#lib-name").value = ""; $("#lib-desc").value = "";
+  } catch (err) {
+    status.textContent = err.message;
+  } finally { btn.disabled = false; }
+});
+
 (async function init() {
   load();
   setDrawer(!!localStorage.getItem("lawn.drawer"));
   refreshAuth();
+  loadLibraries();
   renderResults(); renderTheory(); refreshDirty();
   try {
     const examples = await api("/api/examples");

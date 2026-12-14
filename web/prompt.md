@@ -61,7 +61,7 @@ end Draft
 
 The interface reads the title, summary and `Notes:` bullets from the module comment, and the questions from the `--` comment directly above each `#ledger` pair. For each question, write the `expect` line (your honest prediction of what lawn will compute) followed by the plain line (which shows the full ledger). Leave out the `expect` line if you can't predict. A wrong prediction is useful information for the person, so never bend the theory to make a prediction come true.
 
-Only `import Lawn` is allowed. The checker refuses `#eval`, `IO`, `unsafe`, attributes (`@[…]`), custom syntax or macros, `set_option`, `native_decide`, and anything from the `Lean` namespace. You need none of them.
+Import `Lawn`, plus the modules of any libraries listed under "Libraries selected for this draft" that you use. Nothing else may be imported. The checker refuses `#eval`, `IO`, `unsafe`, attributes (`@[…]`), custom syntax or macros, `set_option`, `native_decide`, and anything from the `Lean` namespace. You need none of them.
 
 ### The lawn API
 

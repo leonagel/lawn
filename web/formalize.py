@@ -18,6 +18,7 @@ import anthropic
 
 import auth
 import checker
+import libraries
 import view
 
 MODEL = auth.MODEL
@@ -42,7 +43,7 @@ OUTPUT_SCHEMA = {
 }
 
 
-def _ask(user_content: str, progress: Progress) -> str:
+def _ask(user_content: str, progress: Progress, libs: list[dict]) -> str:
     """One Claude call. Returns the Lean file."""
     progress("Claude is reading and formalizing…")
     chars = 0
@@ -52,7 +53,11 @@ def _ask(user_content: str, progress: Progress) -> str:
             max_tokens=64000,
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            system=[{"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}],
+            system=[
+                {"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}},
+                {"type": "text", "text": libraries.prompt_section(libs),
+                 "cache_control": {"type": "ephemeral"}},
+            ],
             output_config={
                 "effort": "high",
                 "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA},
@@ -129,10 +134,16 @@ def _findings(result: dict) -> str:
 
 
 def run(facts: str, questions: str, progress: Progress, *, lean: str = "",
-        instruction: str = "", last_check: dict | None = None) -> dict:
+        instruction: str = "", last_check: dict | None = None,
+        library_ids: list[str] | None = None) -> dict:
     """Formalize the case, or, given `lean`, revise it according to `instruction`.
+    `library_ids` are the libraries the draft may build on.
 
     Returns `{lean, check, view, repairs, unrepaired}`."""
+    try:
+        libs = libraries.get(library_ids or [])
+    except libraries.LibraryError as e:
+        raise FormalizerError(str(e)) from None
     case = _case(facts, questions)
     if not lean:
         prompt = ("Formalize this case as a lawn theory in Lean. Answer each legal question "
@@ -150,7 +161,7 @@ def run(facts: str, questions: str, progress: Progress, *, lean: str = "",
         parts.append(_tagged("request", instruction or "Improve the formalization."))
         prompt = "\n\n".join(parts)
 
-    current = _ask(prompt, progress)
+    current = _ask(prompt, progress, libs)
     repairs = 0
     while True:
         result, problems = _check(current, progress)
@@ -164,6 +175,6 @@ def run(facts: str, questions: str, progress: Progress, *, lean: str = "",
             case,
             _tagged("current_lean", current),
             _tagged("problems", "\n\n".join(problems)),
-        ]), progress)
+        ]), progress, libs)
     return {"lean": current, "check": result, "view": view.build(current, result),
             "repairs": repairs, "unrepaired": problems}

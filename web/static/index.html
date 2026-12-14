@@ -11,6 +11,7 @@
   <div class="brand"><span class="logo">lawn</span><span class="tag">draft legal theories in plain text, check them in Lean</span></div>
   <div class="top-actions">
     <button id="btn-auth" class="auth-btn" title="Claude API connection"><span class="dot"></span><span id="auth-label">Checking Claude…</span></button>
+    <button id="btn-libraries" class="ghost" title="Choose which Lean libraries drafts can build on">Libraries</button>
     <button id="btn-new" class="ghost" title="Start over">New</button>
     <button id="btn-download" class="ghost" disabled title="Download the Lean file">Download .lean</button>
   </div>
@@ -23,6 +24,7 @@
       <h2><span class="step">1</span>Your case</h2>
       <select id="examples" aria-label="Load an example"><option value="">Examples…</option></select>
     </div>
+    <div class="lib-strip"><span class="sub">Builds on</span><span id="lib-chips"></span><button id="btn-libraries-2" class="link">Manage</button></div>
     <label class="field field-facts" for="facts">
       <span class="field-label">Facts</span>
       <span class="field-hint">What happened: the parties, the events, the documents, and what each side says. Mark what is agreed and what is disputed.</span>
@@ -107,6 +109,27 @@
         <button type="button" id="btn-save-key" class="primary">Check and save</button>
       </div>
       <button type="button" id="btn-forget-key" class="ghost danger" hidden>Forget the saved key</button>
+    </section>
+  </form>
+</dialog>
+
+<dialog id="lib-dialog">
+  <form method="dialog" class="dialog-body wide">
+    <div class="dialog-head">
+      <h2>Libraries</h2>
+      <button value="close" class="ghost close" aria-label="Close">✕</button>
+    </div>
+    <p class="sub">Selected libraries are imported into new drafts. Claude reads each one's guide and source and reuses its rules instead of re-encoding that law. <code>Lawn</code> itself is always available.</p>
+    <div id="lib-list" class="lib-list"></div>
+    <section class="auth-option">
+      <h3>Save the current draft as a library</h3>
+      <p>Turns the checked draft into a library under <code>Library/User/</code>, so later drafts can build on it. Its <code>#ledger</code> lines are dropped; the theory, authorities and helpers are kept.</p>
+      <div class="key-row">
+        <input id="lib-name" placeholder="Name, e.g. Acme supply contract" autocomplete="off">
+        <button type="button" id="btn-lib-save" class="primary">Save as library</button>
+      </div>
+      <input id="lib-desc" class="full" placeholder="One-line description (optional)" autocomplete="off">
+      <div id="lib-save-status" class="sub"></div>
     </section>
   </form>
 </dialog>

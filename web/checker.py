@@ -13,6 +13,7 @@ import subprocess
 import threading
 from pathlib import Path
 
+import libraries
 import safety
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,7 +48,7 @@ def check(source: str, timeout: int = 180) -> dict:
     """Check `source`. Returns
     `{ok, messages: [{line, endLine, kind, text, source}], counts, stderr, export}`,
     where `export` is the theory's structure (or None if it couldn't be read)."""
-    blocked = safety.problems(source)
+    blocked = safety.problems(source, libraries.allowed_imports())
     if blocked:
         messages = [{"line": b["line"], "endLine": b["line"], "severity": "error", "kind": "error",
                      "text": b["text"], "source": "(not sent to Lean)"} for b in blocked]

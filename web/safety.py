@@ -3,7 +3,8 @@
 Drafts are written by Claude (or edited by hand) and then compiled on this
 machine. Lean can run arbitrary code at compile time (`#eval` with `IO`, custom
 elaborators, `initialize`, …), so before anything reaches Lean the source must
-pass this allow-list in spirit: `import Lawn` only, and none of the commands,
+pass this allow-list in spirit: only `Lawn` and registered libraries may be
+imported, and none of the commands,
 keywords or namespaces that reach the system. Comments and string literals are
 ignored, so notes may mention these words freely.
 
@@ -62,8 +63,10 @@ def _strip(src: str) -> str:
     return "".join(out).replace("«", " ").replace("»", " ")
 
 
-def problems(src: str) -> list[dict]:
-    """`[{line, text}]`: what makes `src` unsafe to compile. Empty means fine."""
+def problems(src: str, allowed_imports: set[str] | None = None) -> list[dict]:
+    """`[{line, text}]`: what makes `src` unsafe to compile. Empty means fine.
+    `allowed_imports` lists the modules a draft may import besides `Lawn`."""
+    allowed = {"Lawn"} | (allowed_imports or set())
     code = _strip(src)
     found: list[dict] = []
     lines = code.split("\n")
@@ -71,9 +74,10 @@ def problems(src: str) -> list[dict]:
         m = re.match(r"\s*import\s+(.+)$", line)
         if m:
             mods = m.group(1).split()
-            bad = [x for x in mods if x != "Lawn" and not x.startswith("Lawn.")]
+            bad = [x for x in mods if x not in allowed and not x.startswith("Lawn.")]
             if bad:
-                found.append({"line": no, "text": f"Only `import Lawn` is allowed, not {' '.join(bad)}."})
+                found.append({"line": no, "text": f"Can't import {' '.join(bad)}: only `Lawn` and "
+                              "the libraries in the library manager may be imported."})
         for pattern, why in FORBIDDEN:
             if re.search(pattern, line):
                 found.append({"line": no, "text": f"Not allowed in a draft: {why} (`{line.strip()[:60]}`)."})

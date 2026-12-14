@@ -31,8 +31,8 @@ Survives challenges:
   ¬enforceable(c1) rebuts it; answered by: ¬applicable(sof)
 
 Answering those challenges rests on:
-  [found] partial_performance(c1)    (p_partperf) — Finding of fact ¶12
-  sof_part_perf: ¬applicable(sof)    · UCC §2-201(3)(c) [statute]
+  [found] goods_received_and_accepted(c1)    (p_partperf) — Finding of fact ¶12
+  sof_goods_accepted[?c := c1]: ¬applicable(sof, c1)    · UCC §2-201(3)(c) [statute]
 ```
 
 ## How it works
@@ -194,13 +194,14 @@ It also warns, at the theory, about anything `theory.problems` reports.
 ## Example: the statute of frauds
 
 [`Examples/StatuteOfFrauds.lean`](Examples/StatuteOfFrauds.lean) models an
-oral $10,000 software deal:
+oral $10,000 software deal. It builds on the statute-of-frauds library (below)
+and adds the case's facts:
 
 - **Common law** (Restatement §17): offer, acceptance and consideration make an
   enforceable contract.
 - **UCC §2-201(1)**: a sale of goods for $500 or more without a signed writing is
   unenforceable. The statute outranks the common-law rule.
-- **UCC §2-201(3)(c)**: there is an exception for partial performance.
+- **UCC §2-201(3)(c)**: there is an exception for goods received and accepted.
 - ***Advent v. Unisys***: software counts as "goods". This is persuasive
   authority only.
 
@@ -213,7 +214,19 @@ It proves three results:
 - Once the court **finds** partial performance, the exception undercuts the
   statute and **the contract is enforceable**.
 
-## Library: California security deposits
+## Libraries
+
+A library is a folder under `Library/` with Lean modules and a `library.json`
+manifest: its name, description, the modules a draft imports, its namespace,
+the sources the formalizer reads, and a short guide to using it. Lake builds
+every module under `Library/`.
+
+| Library | Covers |
+|---|---|
+| [`Contracts/StatuteOfFrauds`](Library/Contracts/StatuteOfFrauds) | UCC §2-201: the writing requirement, merchant confirmations (2), and the (3)(a)–(c) exceptions, plus formation and "software is goods" |
+| [`California/SecurityDeposit`](Library/California/SecurityDeposit) | Cal. Civ. Code §1950.5, with a scenario intake and remedy calculation (below) |
+
+### California security deposits
 
 [`Library/California/SecurityDeposit`](Library/California/SecurityDeposit) encodes
 Cal. Civ. Code §1950.5 as amended by Stats. 2025, ch. 340 (effective
@@ -302,6 +315,14 @@ the current Lean, including your edits. The **Lean source** drawer at the
 bottom of the panel (a debug view, closed by default) lets you edit the file
 and re-check it. **Download .lean** saves it.
 
+**Libraries.** The **Libraries** button opens the library manager. Choose
+which libraries drafts build on. Claude reads each selected library's guide
+and source, imports it, and reuses its rules instead of re-encoding that law.
+You can view each library's source, save a checked draft as a new library
+under `Library/User/` (its `#ledger` lines are dropped, and Lake builds it
+straight away), and delete libraries you saved. Drafts may import only `Lawn`
+and registered library modules.
+
 **Connecting to Claude.** The button at the top right shows whether Claude is
 connected, and opens a dialog with two options:
 - sign in with `ant auth login` in a terminal, then click **Check again**;
@@ -341,6 +362,7 @@ server-side refusal fallback (`fallbacks: "default"`).
 | `web/checker.py` | Runs `lake env lean --json`, classifies messages, reads `#lawn_export` |
 | `web/view.py` | Builds the blocks view from the export, the doc comment and the `#ledger` lines |
 | `web/formalize.py` | Claude call, check, repair loop |
+| `web/libraries.py` | Library discovery, prompt material, saving drafts as libraries |
 | `web/auth.py` | Claude credentials: saved key, environment, or `ant` profile |
 | `web/server.py` | Standard-library HTTP server and job queue |
 | `web/static/` | The single-page UI |
@@ -376,6 +398,8 @@ Lawn/
   Ledger.lean      what a conclusion rests on, or turns on
   Export.lean      a theory as JSON, for tools
   Command.lean     the `ledger` tactic, `#ledger` and `#lawn_export`
+Library/Contracts/StatuteOfFrauds/
+  Rules.lean       UCC §2-201 rules and vocabulary
 Library/California/SecurityDeposit/
   Statute.lean     §1950.5 vocabulary and rules
   Scenario.lean    intake, outcome, report
