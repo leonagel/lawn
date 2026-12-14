@@ -82,7 +82,7 @@ def contested : Theory where
       kind := .fact .alleged .plaintiff .preponderance,
       note := "Alice: Bob accepted delivery of module 1" },
     { id := "d_partperf", claim := partPerf.negate,
-      kind := .fact .alleged .defendant .preponderance,
+      kind := .fact .alleged,
       note := "Bob: module 1 was a trial, not an acceptance" }
   ]
 
@@ -101,6 +101,11 @@ def found : Theory where
 -- While partial performance is disputed, neither side's position is justified.
 theorem contested_open :
     ¬ contested.Accepted enforceable ∧ ¬ contested.Accepted enforceable.negate := by
+  decide +kernel
+
+-- Alice bears the burden of proving partial performance. If the dispute stays
+-- unresolved she loses on it, and the statute of frauds bars enforcement.
+theorem contested_on_burden : contested.AcceptedOnBurden enforceable.negate := by
   decide +kernel
 
 -- Once the court finds partial performance, the exception undercuts the

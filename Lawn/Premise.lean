@@ -41,6 +41,9 @@ inductive PremiseKind where
   | interpretation (auth : Authority)
   /-- An assumption the analysis takes for granted. -/
   | assumption
+  /-- Computed from agreed inputs, such as a date difference or a sum.
+  `how` records the computation. Firm. -/
+  | derived (how : String)
   deriving DecidableEq, Repr, Inhabited
 
 structure Premise where
@@ -53,8 +56,14 @@ structure Premise where
 /-- Firm premises cannot be undermined. -/
 def Premise.firm (p : Premise) : Bool :=
   match p.kind with
-  | .fact .stipulated .. | .fact .found .. => true
+  | .fact .stipulated .. | .fact .found .. | .derived _ => true
   | _ => false
+
+/-- The party that must prove this premise, if any. -/
+def Premise.burden (p : Premise) : Party :=
+  match p.kind with
+  | .fact _ b _ => b
+  | _ => .nobody
 
 instance : ToString Party where
   toString
@@ -70,8 +79,10 @@ instance : ToString Standard where
 def PremiseKind.describe : PremiseKind → String
   | .fact .stipulated .. => "stipulated"
   | .fact .found .. => "found"
+  | .fact .alleged .nobody _ => "alleged"
   | .fact .alleged b s => s!"alleged · burden: {b}, {s}"
   | .interpretation a => s!"interpretive · {a}"
   | .assumption => "assumed"
+  | .derived how => s!"derived · {how}"
 
 end Lawn

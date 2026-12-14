@@ -50,10 +50,33 @@ Theory ──build──▶ Arguments ──defeat──▶ Argument graph ─�
 | Concept | What it models |
 |---|---|
 | **Premise** | A fact (stipulated, found, or alleged, with burden and standard of proof), an interpretation of an open-textured term, or an explicit assumption |
-| **Rule** | A defeasible inference backed by an **Authority**: its citation, level, jurisdiction and date |
-| **Exception** | A rule concluding `¬applicable(r)`: "unless …" |
+| **Rule** | A defeasible inference backed by an **Authority**: its citation, level, jurisdiction and date. May contain variables (`?d`) |
+| **Exception** | A rule concluding `¬applicable(r, args…)`: "unless …", for the matching instances of `r` |
 | **Theory** | The closed universe of the analysis: premises, rules, explicit priorities |
-| **Argument** | A tree of rule applications that bottoms out in premises |
+| **Argument** | A tree of rule instances that bottoms out in premises |
+
+### Variables
+
+Rules are schemas. The engine binds their variables by matching antecedents
+against conclusions it has already established, as in Datalog:
+
+```lean
+{ id := "bound", authority := restatement "§6.01",
+  antecedents := [agentOf A P, made A C, withinAuthority A C],
+  conclusion := bound P C }
+
+Rule.exception "revoked" "bound" (restatement "§3.10")
+  [revokedBefore P A C] (args := [A, P, C])
+```
+
+With facts about Ada acting for Acme, `bound` applies as
+`bound[?agent := ada, ?principal := acme, ?contract := lease]`. The exception
+defeats only the instance it names. Premises are ground, so variables only ever
+take constants that appear in the facts. Evaluation stays finite,
+deterministic and kernel-checkable. `theory.problems`, or the proposition
+`theory.WellFormed`, catches unbound conclusion variables, duplicate ids, and
+exceptions whose arguments don't match their target. See
+[`Examples/Agency.lean`](Examples/Agency.lean).
 
 ### How arguments defeat each other
 
@@ -102,12 +125,67 @@ oral $10,000 software deal:
 - ***Advent v. Unisys***: software counts as "goods". This is persuasive
   authority only.
 
-It proves two results:
+It proves three results:
 
 - While partial performance is only alleged, **neither side's position is
   accepted**.
+- Alice bears the burden of proving partial performance, so **on the burden of
+  proof the statute of frauds bars enforcement**.
 - Once the court **finds** partial performance, the exception undercuts the
   statute and **the contract is enforceable**.
+
+## Library: California security deposits
+
+[`Library/California/SecurityDeposit`](Library/California/SecurityDeposit) encodes
+Cal. Civ. Code §1950.5 as amended by Stats. 2025, ch. 340 (effective
+January 1, 2026). A practitioner or a tenant describes the tenancy as a
+`Scenario`: dates, amounts, each deduction, and each side's position on every
+issue (`agreed`, `found`, `disputed` or `unaddressed`). The library compiles it
+into a theory and reports which deductions stand and what is owed.
+
+```lean
+def carpet : Scenario :=
+  { base with
+    refunded := 140000
+    deductions := [
+      { id := "carpet", description := "replace bedroom carpet", category := .repair,
+        amount := 60000, tenantCaused := .disputed, wearAndTear := .disputed,
+        reasonable := .agreed true } ] }
+
+#eval carpet.report
+```
+
+```
+── As the record stands (unresolved disputes left open) ──
+  carpet  $600.00  replace bedroom carpet: open
+Security owed to tenant: $0.00 – $600.00
+
+── On the burden of proof ──
+  carpet  $600.00  replace bedroom carpet: rejected
+Security owed to tenant: $600.00
+```
+
+The landlord bears the burden on deductions under §1950.5(m), so an unresolved
+dispute over wear and tear goes to the tenant. `carpet.explain lit` prints the
+full ledger for any conclusion.
+
+| Subdivision | Encoded as |
+|---|---|
+| (b)(1)–(4) | Permitted purposes for each deduction category |
+| (c)(1), (5), (6) | One-month cap; small-landlord exception (not for service members); collected before July 1, 2024 |
+| (e)(1), (e)(2)(A) | Reasonably necessary amounts; no wear and tear, no preexisting conditions |
+| (f)(4), (f)(6) | Repairs and cleaning not identified at an initial inspection, unless hidden or arising later |
+| (h)(1), (h)(2), (h)(4), (h)(5) | 21-day statement; receipts and photographs; $125 and waiver exceptions; tenant's request |
+| (h)(7) | Bad-faith noncompliance forfeits the claim to the security |
+| (m) | Landlord's burden; statutory damages up to twice the security for bad-faith retention |
+| (n) | No "nonrefundable" security |
+| (k)(1), (k)(3) | A successor `?s` to landlord `?l` is liable if the security was neither transferred nor returned, unless it believed in good faith that it was |
+
+[`Tests.lean`](Library/California/SecurityDeposit/Tests.lean) holds 19 golden
+scenarios, each a kernel-checked theorem. They are hypotheticals, not reported
+decisions. **Have a California practitioner review the encoding before relying
+on it.** Case law, the successor provisions other than (k)(1) and (k)(3),
+(h)(3) estimates and move-in photographs are not yet encoded.
 
 ## Getting started
 
@@ -118,31 +196,41 @@ You need [elan](https://github.com/leanprover/elan). The pinned toolchain is in
 lake build
 ```
 
-The build checks every theorem and prints the ledgers in the example.
+The build checks every theorem and prints the example ledgers and reports.
 
 ## Project layout
 
 ```
 Lawn/
-  Lit.lean         atoms and literals
+  Lit.lean         terms, atoms, literals, substitution and matching
+  Date.lean        calendar dates and amounts in cents
   Authority.lean   sources, levels, dates
   Premise.lean     facts, interpretations, assumptions; burdens and standards
-  Rule.lean        rules, exceptions, theories, rule preference
-  Argument.lean    argument trees and exhaustive construction
+  Intake.lean      agreed / found / disputed / unaddressed facts → premises
+  Rule.lean        rules, exceptions, theories, preference, well-formedness
+  Argument.lean    rule instances, argument trees, construction by matching
   Defeat.lean      undermine / undercut / rebut
-  Semantics.lean   argument graph and grounded extension
+  Semantics.lean   argument graph, grounded extension, verdicts
+  Burden.lean      resolving unresolved disputes against the burdened party
   Ledger.lean      what a conclusion rests on, or turns on
+Library/California/SecurityDeposit/
+  Statute.lean     §1950.5 vocabulary and rules
+  Scenario.lean    intake, outcome, report
+  Tests.lean       golden scenarios
 Examples/
   StatuteOfFrauds.lean
+  Agency.lean      rules with variables
 ```
 
 ## Roadmap
 
-- [ ] Rule schemas with variables (rules are ground today)
+- [x] Rules with variables, bound by matching
+- [x] Burden of proof: unresolved disputes decided against the burdened party
+- [x] Dates and amounts in intake (deadlines, thresholds, caps)
 - [ ] Surface syntax: `rule … if … then … unless …`
 - [ ] `#ledger` command and editor-friendly output
-- [ ] Burden-of-proof-aware semantics
-- [ ] Dates when rules are in force and when events happen
+- [ ] Dates when rules are in force, so one theory covers several versions of a statute
+- [ ] Case law in the security-deposit library, and review by a California practitioner
 - [ ] Case-based reasoning: factors, analogy and distinguishing (HYPO/CATO)
 - [ ] Cheaper argument construction for large theories
 - [ ] LLM-assisted formalization of statutes, with each rule traceable to its source text

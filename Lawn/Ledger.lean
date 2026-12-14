@@ -1,4 +1,4 @@
-import Lawn.Semantics
+import Lawn.Burden
 
 /-!
 # Assumption ledger
@@ -27,9 +27,9 @@ private def premiseLines (ps : List Premise) : String :=
   String.join <| (dedupBy (·.id) ps).map fun p =>
     s!"  [{p.kind.describe}] {p.claim}    ({p.id}){if p.note.isEmpty then "" else " — " ++ p.note}\n"
 
-private def ruleLines (rs : List Rule) : String :=
-  String.join <| (dedupBy (·.id) rs).map fun r =>
-    s!"  {r.id}: {r.conclusion}    · {r.authority}\n"
+private def stepLines (ss : List Step) : String :=
+  String.join <| (dedupBy (·.name) ss).map fun s =>
+    s!"  {s.name}: {s.conclusion}    · {s.rule.authority}\n"
 
 def ledger (t : Theory) (l : Lit) : String := Id.run do
   let f := t.framework
@@ -42,7 +42,7 @@ def ledger (t : Theory) (l : Lit) : String := Id.run do
   | some (i, a) =>
     out := out ++ "ACCEPTED (grounded)\n\nArgument:\n" ++ Argument.render "  " a
     out := out ++ "\nRests on premises:\n" ++ premiseLines a.premises
-    out := out ++ "\nRests on rules:\n" ++ ruleLines a.rules
+    out := out ++ "\nRests on rules:\n" ++ stepLines a.steps
     let challengers := f.attackersOf i
     unless challengers.isEmpty do
       out := out ++ "\nSurvives challenges:\n"
@@ -55,7 +55,7 @@ def ledger (t : Theory) (l : Lit) : String := Id.run do
       let defenders := challengers.flatMap fun j => (f.attackersOf j).filter g.contains
       let defence := defenders.flatMap fun k => (f.arg k).premises
       out := out ++ "\nAnswering those challenges rests on:\n" ++ premiseLines defence
-        ++ ruleLines (defenders.flatMap fun k => (f.arg k).rules)
+        ++ stepLines (defenders.flatMap fun k => (f.arg k).steps)
   | none =>
     out := out ++ "NOT ACCEPTED\n"
     let listArgs := fun (title : String) (xs : List (Nat × Argument)) => Id.run do
@@ -75,6 +75,15 @@ def ledger (t : Theory) (l : Lit) : String := Id.run do
       | _ => none
     unless disputed.isEmpty do
       out := out ++ "\nThe outcome turns on:\n" ++ premiseLines disputed
+    let unproven := t.unprovenPremises
+    unless unproven.isEmpty do
+      let b := t.onBurden
+      let verdict :=
+        if b.accepts l then "ACCEPTED"
+        else if b.accepts l.negate then s!"REJECTED ({l.negate} accepted)"
+        else "still not accepted"
+      out := out ++ "\nOn the burden of proof, these allegations fail:\n" ++ premiseLines unproven
+        ++ s!"  ⇒ {l}: {verdict}\n"
   out := out ++ s!"\nClosed world: {f.size} arguments built from {t.premises.length} premises and {t.rules.length} rules.\n"
   return out
 

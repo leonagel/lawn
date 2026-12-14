@@ -88,3 +88,35 @@ abbrev Accepted (t : Theory) (l : Lit) : Prop := t.accepts l = true
 
 end Theory
 end Lawn
+
+namespace Lawn
+
+/-- The status of a conclusion:
+* `accepted`: some argument for it is IN;
+* `open`: none is IN, but some is UNDEC;
+* `rejected`: every argument for it is OUT, or there is none. -/
+inductive Verdict where
+  | accepted
+  | «open»
+  | rejected
+  deriving DecidableEq, Repr, Inhabited
+
+instance : ToString Verdict where
+  toString
+    | .accepted => "accepted"
+    | .open => "open"
+    | .rejected => "rejected"
+
+def Framework.verdict (f : Framework) (g : List Nat) (l : Lit) : Verdict :=
+  let mine := (indexed f.args).filter fun (_, a) => a.conclusion == l
+  if mine.any (fun (i, _) => g.contains i) then .accepted
+  else if mine.any (fun (i, _) => f.label g i == .undecided) then .open
+  else .rejected
+
+/-- Verdicts for several conclusions, building the framework once. -/
+def Theory.verdicts (t : Theory) (ls : List Lit) : List Verdict :=
+  let f := t.framework
+  let g := f.grounded
+  ls.map (f.verdict g)
+
+end Lawn

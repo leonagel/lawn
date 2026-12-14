@@ -1,9 +1,12 @@
 name = "lawn"
 version = "0.1.0"
-defaultTargets = ["Lawn", "Examples"]
+defaultTargets = ["Lawn", "Library", "Examples"]
 
 [[lean_lib]]
 name = "Lawn"
+
+[[lean_lib]]
+name = "Library"
 
 [[lean_lib]]
 name = "Examples"

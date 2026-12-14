@@ -8,7 +8,8 @@ sub-argument `B'` of `B`:
 
 * **undermine**: `A` concludes the negation of the premise `B'`, and that
   premise is not firm. Undermining always succeeds.
-* **undercut**: `B'` applies rule `r` and `A` concludes `¬applicable(r)`.
+* **undercut**: `B'` applies an instance of rule `r` and `A` concludes
+  `¬applicable(r, args…)` for that instance.
   Undercutting always succeeds, because an exception does not compete with
   the rule it carves out.
 * **rebut**: `B'` applies rule `r` and `A` concludes the negation of `r`'s
@@ -38,12 +39,12 @@ def defeatAt (t : Theory) (a b' : Argument) : Option AttackKind :=
   match b' with
   | .premise p =>
     if a.conclusion.contradicts p.claim && !p.firm then some .undermine else none
-  | .apply r _ =>
-    if a.conclusion == .neg (applicable r.id) then some .undercut
-    else if a.conclusion.contradicts r.conclusion then
-      match a.topRule? with
+  | .apply s _ =>
+    if a.conclusion == .neg s.instanceAtom then some .undercut
+    else if a.conclusion.contradicts s.conclusion then
+      match a.topStep? with
       | none => some .rebut
-      | some ra => if t.prefers r ra then none else some .rebut
+      | some sa => if t.prefers s.rule sa.rule then none else some .rebut
     else none
 
 /-- How `a` defeats `b`, at some sub-argument of `b`, if it does. -/
