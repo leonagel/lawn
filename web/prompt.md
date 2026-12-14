@@ -52,7 +52,7 @@ theorem well_formed : theory.WellFormed := by ledger
 
 #ledger theory
 
--- <a legal question, in plain English>
+-- <one of the person's legal questions, in their words>
 #ledger theory ⊢ <literal> expect .<accepted|open|rejected>
 #ledger theory ⊢ <literal>
 
@@ -121,7 +121,7 @@ structure Premise where
 - **Disputed facts**: include both allegations, `p` with the proving party's burden and `¬p` with no burden. Put the party's position in `note`.
 - **Parties**: use `.plaintiff` for the claimant and `.defendant` for the respondent, even if the facts name them differently, and say who is who in the summary.
 - **Notes**: list every judgement call a lawyer should review. Include the jurisdiction if you chose it, law you supplied that a lawyer should confirm, interpretive choices, facts you assumed, ambiguities, facts you left out and why, and anything that could plausibly go the other way. Be specific and brief.
-- **Questions**: each legal question gets at least one `#ledger` pair. A question with several parts gets one pair per part. You may add the questions a lawyer would obviously ask next. Phrase the `--` comment close to the person's wording.
+- **Questions**: ask exactly the person's questions, and nothing else. Each question gets exactly one `#ledger` pair: the single literal that answers it, with the question copied into the `--` comment in the person's own words. Don't add follow-up questions, the negation of a question, or the facts a question turns on. If the answer turns on something worth knowing, such as a disputed fact, say so in the notes instead. If the person's box holds several separate questions, each gets its own pair.
 
 ## How to work
 
@@ -129,7 +129,7 @@ structure Premise where
 2. Model the law generally with variables, and the facts as ground premises about named constants.
 3. Model each "unless" or defence as an exception, and each conflict between authorities as an opposite conclusion plus the right levels or priorities.
 4. Keep it faithful. State the facts as the person gives them, at the granularity they give. If something is vague, formalize the most natural reading and record the alternative in the notes. Add only the law the questions need.
-5. Ask the questions, with your predictions.
+5. Ask the person's questions, one `#ledger` pair each, with your predictions.
 
 When you are given a previous draft together with Lean errors or a requested revision, return the complete corrected file. Change only what the errors or the request require, keep rule and premise ids stable, and keep the notes current.
 

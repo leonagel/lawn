@@ -10,6 +10,7 @@ unenforceable for want of a signed writing.
 Notes:
 * Treated the software license as a sale of goods under UCC Article 2, the majority view; courts divide on this.
 * Bob's denial of partial performance carries no burden; Alice must prove that Bob accepted module 1.
+* The answer turns on that disputed fact: as the record stands enforceability is open, and on the burden of proof the statute of frauds bars enforcement.
 -/
 
 open Lawn
@@ -69,12 +70,8 @@ theorem well_formed : theory.WellFormed := by ledger
 
 #ledger theory
 
--- Is the contract enforceable?
+-- Is the contract enforceable, given the statute of frauds in UCC §2-201?
 #ledger theory ⊢ .pos (atom "enforceable" ["c1"]) expect .open
 #ledger theory ⊢ .pos (atom "enforceable" ["c1"])
-
--- Does the statute of frauds bar enforcement?
-#ledger theory ⊢ .neg (atom "enforceable" ["c1"]) expect .open
-#ledger theory ⊢ .neg (atom "enforceable" ["c1"])
 
 end Draft

@@ -146,8 +146,8 @@ def run(facts: str, questions: str, progress: Progress, *, lean: str = "",
         raise FormalizerError(str(e)) from None
     case = _case(facts, questions)
     if not lean:
-        prompt = ("Formalize this case as a lawn theory in Lean. Answer each legal question "
-                  "with at least one query.\n\n" + case)
+        prompt = ("Formalize this case as a lawn theory in Lean. Ask exactly the person's "
+                  "legal questions, one `#ledger` pair each, and no others.\n\n" + case)
     else:
         parts = [
             "Revise this lawn draft as requested and return the complete revised Lean file. "
