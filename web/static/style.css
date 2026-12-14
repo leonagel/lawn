@@ -240,3 +240,14 @@ dialog:has(.wide) { width: min(760px, 94vw); }
 .lib-source { grid-column: 1 / 4; margin: 4px 0 0; max-height: 260px; overflow: auto; font: 11.5px/1.5 var(--mono); background: #fbfbf9; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; white-space: pre; }
 input.full { font: 13px var(--sans); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; align-self: stretch; }
 .key-row input:not([type=password]) { font-family: var(--sans); }
+
+/* Sources of law */
+.auth-badge .src { margin-left: 6px; font: 600 9.5px var(--sans); text-transform: uppercase; letter-spacing: .04em; border-radius: 4px; padding: 0 4px; vertical-align: 1px; }
+.src.text { background: #e6f4ec; color: var(--accepted); }
+.src.lib { background: #e3ecf8; color: #1f4f8a; text-transform: none; letter-spacing: 0; }
+.src.bad { background: var(--error-bg); color: var(--error); }
+.auth-badge.unsourced { border: 1px dashed var(--error); }
+.auth-badge { max-width: 380px; }
+.rule-quote { margin: 0 0 8px; padding: 4px 10px; border-left: 3px solid #9fd0b5; background: #f6fbf8; color: #3b3e44; font: italic 12.5px/1.5 var(--serif); }
+.question.unanswered { border-left-color: #b0aa9c; background: #faf9f5; }
+.question.unanswered .q-verdicts { color: #4a4d52; }

@@ -1,6 +1,6 @@
 {
   "name": "UCC statute of frauds",
-  "description": "UCC §2-201: when a contract for the sale of goods for $500 or more is unenforceable without a signed writing, with the merchant-confirmation (2) and the (3)(a)–(c) exceptions, plus contract formation and the 'software is goods' reading.",
+  "description": "UCC §2-201 only: a sale of goods for $500 or more is unenforceable without a signed writing (1), with the merchant-confirmation exception (2) and the (3)(a)–(c) exceptions that make a contract valid in other respects enforceable. No case law.",
   "modules": [
     "Library.Contracts.StatuteOfFrauds.Rules"
   ],
@@ -8,5 +8,6 @@
   "sources": [
     "Rules.lean"
   ],
-  "guide": "Build on its rules and add the case's facts as premises about a contract constant: `open Lawn.Contracts.StatuteOfFrauds` then `def theory : Theory := { StatuteOfFrauds.base with premises := [ { id := \"f1\", claim := .pos (offer \"c1\"), kind := .fact .stipulated }, … ] }`. Vocabulary helpers take the contract as a term: `offer \"c1\"`, `enforceable \"c1\"`, `signedWriting \"c1\"`, `goodsReceivedAccepted \"c1\"` and so on. Ask `#ledger theory ⊢ .pos (enforceable \"c1\")`. To add rules, use `rules := StatuteOfFrauds.rules ++ [ … ]`. The (3)(b) and (3)(c) quantity limits are not modelled; note it if quantity matters. The §2-201 authorities come from the official text and need no review; the Restatement and Advent are well-established but mark anything you add."
+  "guide": "Build on its rules and add the case's facts as premises about a contract constant: `open Lawn.Contracts.StatuteOfFrauds` then `def theory : Theory := { StatuteOfFrauds.base with premises := [ { id := \"f1\", claim := .pos (saleOfGoods \"c1\"), kind := .fact .stipulated }, … ] }`. Vocabulary helpers take the contract as a term: `saleOfGoods \"c1\"`, `priceAtLeast500 \"c1\"`, `signedWriting \"c1\"`, `validInOtherRespects \"c1\"`, `goodsReceivedAccepted \"c1\"`, `enforceable \"c1\"` and so on. Ask `#ledger theory ⊢ .pos (enforceable \"c1\")`. The library covers only §2-201: whether the deal is a sale of goods and whether the contract is valid in other respects (formation, other defences) are facts for the case to state, not law the library supplies. Without a §2-201 issue the library concludes nothing about enforceability. Quantity limits ((1), (3)(b), (3)(c)) are not modelled; note it if quantity matters. Reuse the rules and priorities unchanged: provenance checks accept library rules only as written.",
+  "theory": "Lawn.Contracts.StatuteOfFrauds.base"
 }

@@ -2,5 +2,7 @@ Ada was Acme Corp's purchasing agent, with actual authority to sign equipment le
 
 Two days before she signed the loan, Acme's board revoked her authority to borrow money. Nobody told the lender, which had dealt with Ada on Acme's behalf before.
 ---
+A principal is bound by a contract that its agent makes within the agent's actual authority. An agent's actual authority ends when the principal revokes it.
+
 Is Acme bound by the equipment lease?
 Is Acme bound by the loan?

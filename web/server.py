@@ -11,7 +11,7 @@ Serves the UI on http://127.0.0.1:8765 (localhost only). Endpoints:
     POST /api/libraries/save   {name, description, lean}          → library
     POST /api/libraries/delete {id}                               → {ok}
     GET  /api/jobs/<id>                                           → {status, log, result | error}
-    POST /api/check      {lean}                                   → {check, view}
+    POST /api/check      {lean, facts, questions}                 → {check, view}
 
 A job's result is `{lean, check, view, repairs, unrepaired}`; `view` is the
 blocks view of the checked theory (see view.py).
@@ -182,8 +182,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": str(e)}, 400)
         if path == "/api/check":
             lean = body.get("lean", "")
-            result = checker.check(lean)
-            return self._json({"check": result, "view": view.build(lean, result)})
+            facts, questions = body.get("facts", ""), body.get("questions", "")
+            # Strict sourcing applies whenever there is a case to quote from.
+            text = formalize.case_text(facts, questions) if (facts or questions).strip() else None
+            result = checker.check(lean, case_text=text)
+            return self._json({"check": result, "view": view.build(lean, result, text)})
         self._json({"error": "not found"}, 404)
 
 

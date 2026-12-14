@@ -26,7 +26,7 @@ def Level.key : Level → String
 def Authority.toJson (a : Authority) : Json :=
   Json.mkObj [("cite", str a.cite), ("level", str a.level.key),
     ("jurisdiction", str a.jurisdiction), ("enacted", Json.num a.enacted),
-    ("needsReview", Json.bool a.needsReview)]
+    ("needsReview", Json.bool a.needsReview), ("quote", str a.quote)]
 
 def Rule.toJson (r : Rule) : Json :=
   let base := [("id", str r.id), ("name", str r.name), ("authority", r.authority.toJson),

@@ -111,11 +111,17 @@ def _tagged(tag: str, body: str) -> str:
     return f"<{tag}>\n{body.strip()}\n</{tag}>"
 
 
-def _check(lean: str, progress: Progress) -> tuple[dict, list[str]]:
-    """Check result, and the structural problems to repair."""
+def case_text(facts: str, questions: str) -> str:
+    """The text that law may be quoted from."""
+    return f"{facts}\n\n{questions}"
+
+
+def _check(lean: str, progress: Progress, text: str) -> tuple[dict, list[str]]:
+    """Check result, and the structural problems to repair (including law that
+    isn't traceable to the text or a library)."""
     progress("Lean is checking the theory…")
-    result = checker.check(lean)
-    problems = [f"line {m['line']} ({m['source']}): {m['text']}"
+    result = checker.check(lean, case_text=text)
+    problems = [(f"line {m['line']} ({m['source']}): " if m["line"] else "") + m["text"]
                 for m in checker.structural_errors(result)]
     if not result["messages"] and result["stderr"]:
         problems.append(result["stderr"])
@@ -164,7 +170,7 @@ def run(facts: str, questions: str, progress: Progress, *, lean: str = "",
     current = _ask(prompt, progress, libs)
     repairs = 0
     while True:
-        result, problems = _check(current, progress)
+        result, problems = _check(current, progress, case_text(facts, questions))
         if not problems or repairs >= MAX_REPAIRS:
             break
         repairs += 1
@@ -176,5 +182,6 @@ def run(facts: str, questions: str, progress: Progress, *, lean: str = "",
             _tagged("current_lean", current),
             _tagged("problems", "\n\n".join(problems)),
         ]), progress, libs)
-    return {"lean": current, "check": result, "view": view.build(current, result),
+    return {"lean": current, "check": result,
+            "view": view.build(current, result, case_text(facts, questions)),
             "repairs": repairs, "unrepaired": problems}

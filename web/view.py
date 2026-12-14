@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import re
 
+import provenance
+
 _LEDGER = re.compile(r"^\s*#ledger\s+\S+\s*⊢\s*(?P<lit>.+?)(?:\s+expect\s+\.?(?P<expect>accepted|open|rejected))?\s*$")
 
 
@@ -70,28 +72,55 @@ def _queries(source: str, messages: list[dict]) -> list[dict]:
     return list(out.values())
 
 
-def build(source: str, check: dict) -> dict | None:
-    """The view model the UI renders, or None if the theory couldn't be read."""
+def _unanswered(source: str) -> list[dict]:
+    """`-- unanswered: <question>` followed by `-- needs: <law>`."""
+    out, lines = [], source.split("\n")
+    for i, line in enumerate(lines):
+        m = re.match(r"^\s*--\s*unanswered:\s*(.+)$", line)
+        if m:
+            needs = ""
+            if i + 1 < len(lines):
+                n = re.match(r"^\s*--\s*needs:\s*(.+)$", lines[i + 1])
+                needs = n.group(1).strip() if n else ""
+            out.append({"question": m.group(1).strip(), "needs": needs})
+    return out
+
+
+def build(source: str, check: dict, case_text: str | None = None) -> dict | None:
+    """The view model the UI renders, or None if the theory couldn't be read.
+
+    Each authority carries its source: `library` (the library's name) or
+    `quote` (the passage of the case text it was taken from, with
+    `quote_found` saying whether that passage is really in `case_text`)."""
     export = check.get("export")
     if export is None:
         return None
     title, summary, notes = _doc(source)
+    origin = provenance.classify(export, check.get("library_exports") or {})
     authorities: dict[str, dict] = {}
 
     def auth_id(a: dict | None) -> str:
+        """One entry per distinct authority. Several may share a citation (for
+        example "Stated in the case description") with different quotes."""
         if not a:
             return ""
-        authorities.setdefault(a["cite"], {
-            "id": a["cite"], "cite": a["cite"], "level": a["level"],
+        key = "\u241f".join([a["cite"], a["level"], a["quote"]])
+        authorities.setdefault(key, {
+            "id": key, "cite": a["cite"], "level": a["level"],
             "jurisdiction": a["jurisdiction"], "enacted": a["enacted"],
-            "provided_in_case": not a["needsReview"]})
-        return a["cite"]
+            "needs_review": a["needsReview"], "quote": a["quote"],
+            "library": origin["authorities"].get(a["cite"], ""),
+            "quote_found": bool(a["quote"]) and case_text is not None
+                           and provenance.quote_found(a["quote"], case_text)})
+        return key
 
-    rules = [{**r, "authority": auth_id(r["authority"])} for r in export["rules"]]
+    rules = [{**r, "authority": auth_id(r["authority"]),
+              "library": origin["rules"].get(r["id"], "")} for r in export["rules"]]
     premises = [{**p, "authority": auth_id(p.get("authority"))} for p in export["premises"]]
     return {
         "title": title, "summary": summary, "notes": notes,
         "authorities": list(authorities.values()), "rules": rules, "premises": premises,
         "priorities": export["priorities"], "queries": _queries(source, check["messages"]),
+        "unanswered": _unanswered(source),
         "problems": export.get("problems", []),
     }

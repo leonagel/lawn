@@ -32,8 +32,8 @@
     </label>
     <label class="field field-questions" for="questions">
       <span class="field-label">Legal questions</span>
-      <span class="field-hint">What you want answered. Name the law if you know it. Otherwise Claude identifies it and marks it for you to verify.</span>
-      <textarea id="questions" spellcheck="true" placeholder="Is the tenant entitled to the $600 back under California Civil Code §1950.5?"></textarea>
+      <span class="field-hint">What you want answered, and the law that applies. Claude uses only law stated here or in your selected libraries, never its own knowledge. Quote or state the rule itself, not just its citation.</span>
+      <textarea id="questions" spellcheck="true" placeholder="Is the tenant entitled to the $600 back under California Civil Code §1950.5? (The California security-deposit library supplies the law.)"></textarea>
     </label>
     <div class="row">
       <button id="btn-formalize" class="primary">Formalize with Claude</button>

@@ -194,25 +194,22 @@ It also warns, at the theory, about anything `theory.problems` reports.
 ## Example: the statute of frauds
 
 [`Examples/StatuteOfFrauds.lean`](Examples/StatuteOfFrauds.lean) models an
-oral $10,000 software deal. It builds on the statute-of-frauds library (below)
-and adds the case's facts:
+oral $10,000 sale of goods. The law is UCC §2-201 alone, from the
+statute-of-frauds library (below); the case adds only its facts:
 
-- **Common law** (Restatement §17): offer, acceptance and consideration make an
-  enforceable contract.
-- **UCC §2-201(1)**: a sale of goods for $500 or more without a signed writing is
-  unenforceable. The statute outranks the common-law rule.
-- **UCC §2-201(3)(c)**: there is an exception for goods received and accepted.
-- ***Advent v. Unisys***: software counts as "goods". This is persuasive
-  authority only.
+- **§2-201(1)**: a sale of goods for $500 or more without a signed writing is
+  not enforceable.
+- **§2-201(3)(c)**: a contract that fails (1) but is valid in other respects is
+  enforceable for goods received and accepted. (3) prevails over (1).
 
 It proves three results:
 
-- While partial performance is only alleged, **neither side's position is
-  accepted**.
-- Alice bears the burden of proving partial performance, so **on the burden of
-  proof the statute of frauds bars enforcement**.
-- Once the court **finds** partial performance, the exception undercuts the
-  statute and **the contract is enforceable**.
+- While acceptance of the first shipment is only alleged, **neither side's
+  position is accepted**.
+- Alice bears the burden of proving acceptance, so **on the burden of proof the
+  statute of frauds bars enforcement**.
+- Once the court **finds** acceptance, **(3)(c) makes the contract
+  enforceable**.
 
 ## Libraries
 
@@ -223,7 +220,7 @@ every module under `Library/`.
 
 | Library | Covers |
 |---|---|
-| [`Contracts/StatuteOfFrauds`](Library/Contracts/StatuteOfFrauds) | UCC §2-201: the writing requirement, merchant confirmations (2), and the (3)(a)–(c) exceptions, plus formation and "software is goods" |
+| [`Contracts/StatuteOfFrauds`](Library/Contracts/StatuteOfFrauds) | UCC §2-201 only: the writing requirement (1), merchant confirmations (2), and the (3)(a)–(c) exceptions. No case law; checked against the text on LII |
 | [`California/SecurityDeposit`](Library/California/SecurityDeposit) | Cal. Civ. Code §1950.5, with a scenario intake and remedy calculation (below) |
 
 ### California security deposits
@@ -284,17 +281,33 @@ on it.** Case law, the successor provisions other than (k)(1) and (k)(3),
 `web/` is a local web app for drafting theories without writing Lean:
 
 1. **Describe the case** in two boxes: the **facts** (what happened, who says
-   what) and the **legal questions** you want answered. Name the law if you
-   know it. Otherwise Claude identifies it and flags it for you to verify.
+   what) and the **legal questions** you want answered, with the law that
+   applies.
 2. **Formalize with Claude.** Claude (`claude-opus-5-5`) writes a Lean file
    using lawn directly: authorities, rules with variables, exceptions, premises
-   with their status and burden, and a `#ledger … expect` pair for each
-   question, with its predicted verdict. Every authority you didn't supply
-   carries `needsReview := true`.
-3. **Check.** A safety check runs first. It allows only `import Lawn`, and it
-   refuses `#eval`, `IO`, `unsafe`, attributes, custom syntax and anything else
-   that could run code at compile time. Then Lean checks the file. If Lean
-   rejects it, Claude repairs it (at most twice).
+   with their status and burden, and one `#ledger … expect` pair for each of
+   your questions, with its predicted verdict. It asks only your questions.
+3. **Check.** A safety check runs first. It allows only `Lawn` and registered
+   library imports, and it refuses `#eval`, `IO`, `unsafe`, attributes, custom
+   syntax and anything else that could run code at compile time. Then Lean
+   checks the file. Then strict sourcing is enforced (below). If anything
+   fails, Claude repairs the file (at most twice).
+
+**Strict sourcing.** Claude may use law from only two sources: your text and
+the libraries you selected. It must never supply law from its own knowledge.
+Every rule must be one of:
+- a library rule, reused exactly as the library defines it (compared against
+  the library's own exported theory);
+- a rule whose authority carries a `quote` that appears verbatim in your facts
+  or questions (`…` may mark omitted words).
+
+The same applies to the authority behind any interpretation premise. If the
+law a question needs is in neither source, Claude marks the question **not
+answered** and names the missing law, instead of encoding anything. The
+blocks show each authority's source ("your text", or the library's name).
+Rules taken from your text show the quoted passage. Library citations not yet
+checked against a source are marked "verify".
+
 4. **Read it as blocks.** The panel is drawn from the checked Lean itself, via
    `#lawn_export`, so it always matches what was checked. It shows:
    - **questions**, with Claude's prediction next to Lean's verdict;
@@ -303,7 +316,8 @@ on it.** Case law, the successor provisions other than (k)(1) and (k)(3),
      which rule prevails and why;
    - **facts**, grouped as agreed, found or alleged, with each disputed fact as
      a two-sided block that shows who must prove it;
-   - **authorities**, with the ones to verify marked;
+   - **authorities**, each with its source;
+   - questions that couldn't be answered, with the law they need;
    - Claude's interpretive choices, under **Review these choices**.
 
    Every THEN shows the instances Lean derived and their verdicts, both as the
@@ -363,6 +377,7 @@ server-side refusal fallback (`fallbacks: "default"`).
 | `web/view.py` | Builds the blocks view from the export, the doc comment and the `#ledger` lines |
 | `web/formalize.py` | Claude call, check, repair loop |
 | `web/libraries.py` | Library discovery, prompt material, saving drafts as libraries |
+| `web/provenance.py` | Strict sourcing: rules must come from a library or a verbatim quote of the case |
 | `web/auth.py` | Claude credentials: saved key, environment, or `ant` profile |
 | `web/server.py` | Standard-library HTTP server and job queue |
 | `web/static/` | The single-page UI |

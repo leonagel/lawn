@@ -43,6 +43,9 @@ structure Authority where
   /-- The citation should be checked by a person: for example, it was supplied
   by an automated formalizer and not taken from the case materials. -/
   needsReview : Bool := false
+  /-- Where the law was taken from: the passage of the case materials that
+  states it, verbatim. Empty for authorities defined in a library. -/
+  quote : String := ""
   deriving DecidableEq, Repr, Inhabited
 
 instance : ToString Authority where

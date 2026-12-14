@@ -8,7 +8,8 @@ A library is a folder under `Library/` with a `library.json` manifest:
       "modules": ["Library.California.SecurityDeposit.Scenario"],   # what a draft imports
       "namespace": "Lawn.CA.SecurityDeposit",
       "sources": ["Statute.lean", "Scenario.lean"],   # shown to the formalizer
-      "guide": "How to use it from a draft."
+      "guide": "How to use it from a draft.",
+      "theory": "Lawn.CA.SecurityDeposit.base"   # its rules, for provenance checks
     }
 
 Libraries under `Library/User/` were saved from the app and can be deleted
@@ -44,6 +45,7 @@ def _load(manifest: Path) -> dict:
         "namespace": m.get("namespace", ""),
         "sources": m.get("sources", []),
         "guide": m.get("guide", ""),
+        "theory": m.get("theory", ""),
         "user": USER in folder.parents,
         "folder": str(rel),
     }
@@ -68,6 +70,12 @@ def allowed_imports() -> set[str]:
     for lib in all_libraries():
         mods.update(lib["modules"])
     return mods
+
+
+def imported_by(source: str) -> list[dict]:
+    """The libraries whose modules `source` imports."""
+    mods = set(re.findall(r"^\s*import\s+([\w.]+)", source, re.M))
+    return [l for l in all_libraries() if mods & set(l["modules"])]
 
 
 def source_text(lib: dict) -> str:
@@ -131,6 +139,7 @@ def save_draft(name: str, description: str, lean: str) -> dict:
         "modules": [module],
         "namespace": namespace,
         "sources": ["Theory.lean"],
+        "theory": f"{namespace}.theory",
         "guide": f"Defines `{namespace}.theory : Theory` and its authorities. Reuse its parts, e.g. "
                  f"`rules := {namespace}.theory.rules ++ [ … ]`, "
                  f"`premises := {namespace}.theory.premises ++ [ … ]`.",

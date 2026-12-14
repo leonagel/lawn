@@ -1,5 +1,5 @@
-Alice licensed software to Bob for $10,000 under an oral agreement. Nothing was put in writing or signed. She delivered the first module, which Bob installed and used for a month. Bob now refuses to pay.
+Alice agreed orally to sell Bob 200 office chairs for $10,000. Nothing was put in writing or signed. Apart from the missing writing, both sides accept that they made a valid deal.
 
-Alice says Bob accepted module 1 by using it. Bob says module 1 was only a trial and he never accepted it.
+Alice delivered the first 40 chairs, and Bob has been using them in his office for a month. Bob now refuses to pay for any of the chairs. Alice says Bob accepted the first delivery by keeping and using it. Bob says he told Alice on delivery that he was rejecting the chairs.
 ---
-Is the contract enforceable, given the statute of frauds in UCC §2-201?
+Is the contract enforceable under the statute of frauds, UCC §2-201?

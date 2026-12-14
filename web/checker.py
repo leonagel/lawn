@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 
 import libraries
+import provenance
 import safety
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,10 +45,16 @@ def _counts(messages: list[dict]) -> dict[str, int]:
     return counts
 
 
-def check(source: str, timeout: int = 180) -> dict:
+def check(source: str, case_text: str | None = None, timeout: int = 180) -> dict:
     """Check `source`. Returns
-    `{ok, messages: [{line, endLine, kind, text, source}], counts, stderr, export}`,
-    where `export` is the theory's structure (or None if it couldn't be read)."""
+    `{ok, messages: [{line, endLine, kind, text, source}], counts, stderr, export,
+      library_exports}`, where `export` is the theory's structure (or None if it
+    couldn't be read) and `library_exports` maps each imported library's name to
+    its reference theory.
+
+    With `case_text` (the person's facts and questions), also enforce strict
+    sourcing: law must come from an imported library or be quoted from the text
+    (see provenance.py)."""
     blocked = safety.problems(source, libraries.allowed_imports())
     if blocked:
         messages = [{"line": b["line"], "endLine": b["line"], "severity": "error", "kind": "error",
@@ -56,8 +63,12 @@ def check(source: str, timeout: int = 180) -> dict:
                 "export": None, "blocked": True}
 
     lines = source.rstrip("\n").split("\n")
-    full = "\n".join(lines) + "\n\n" + EXPORT_LINE + "\n"
+    libs = [l for l in libraries.imported_by(source) if l["theory"]]
+    tail = [EXPORT_LINE] + [f"#lawn_export {l['theory']}" for l in libs]
+    full = "\n".join(lines) + "\n\n" + "\n".join(tail) + "\n"
     export_line = len(lines) + 2
+    lib_by_line = {export_line + 1 + i: l["name"] for i, l in enumerate(libs)}
+    library_exports: dict[str, dict] = {}
     WORK.mkdir(parents=True, exist_ok=True)
     path = WORK / ("Draft_" + hashlib.sha256(full.encode()).hexdigest()[:12] + ".lean")
     path.write_text(full)
@@ -79,7 +90,9 @@ def check(source: str, timeout: int = 180) -> dict:
         line = (m.get("pos") or {}).get("line", 0)
         text = m.get("data", "").rstrip()
         if line >= export_line:
-            if text.startswith("LAWN-EXPORT "):
+            if text.startswith("LAWN-EXPORT ") and line in lib_by_line:
+                library_exports[lib_by_line[line]] = json.loads(text[len("LAWN-EXPORT "):])
+            elif text.startswith("LAWN-EXPORT "):
                 export = json.loads(text[len("LAWN-EXPORT "):])
             elif m.get("severity") == "error":
                 export_error = text
@@ -95,10 +108,15 @@ def check(source: str, timeout: int = 180) -> dict:
                          "text": "Couldn't read the theory back. The draft must define "
                                  "`theory : Theory` inside `namespace Draft`."
                                  + (f"\n\n{export_error}" if export_error else "")})
+    if export is not None and case_text is not None:
+        for text in provenance.problems(export, library_exports, case_text):
+            messages.append({"line": 0, "endLine": 0, "severity": "error", "kind": "error",
+                             "source": "(provenance)", "text": text})
     messages.sort(key=lambda m: m["line"])
     counts = _counts(messages)
     return {"ok": counts.get("error", 0) == 0, "messages": messages, "counts": counts,
-            "stderr": "\n".join(stray + [proc.stderr]).strip()[-4000:], "export": export}
+            "stderr": "\n".join(stray + [proc.stderr]).strip()[-4000:], "export": export,
+            "library_exports": library_exports}
 
 
 def structural_errors(result: dict) -> list[dict]:

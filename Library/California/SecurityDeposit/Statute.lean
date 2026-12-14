@@ -201,4 +201,8 @@ def rules : List Rule := deductionRules ++ tenancyRules ++ successorRules
 /-- Explicit priorities: (e)(1) overrides the (m) default against a deduction. -/
 def priorities : List (String × String) := [("e1", "burden")]
 
+/-- The library's rules with no premises: what a draft builds on, and the
+reference theory for provenance checks. -/
+def base : Theory := { rules, premises := [], priorities }
+
 end Lawn.CA.SecurityDeposit

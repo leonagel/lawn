@@ -140,8 +140,14 @@ function renderTheory() {
   const authBadge = (id) => {
     const a = auth[id];
     if (!a) return `<span class="auth-badge">${esc(id)}</span>`;
-    const supplied = a.provided_in_case === false;
-    return `<span class="auth-badge lvl-${esc(a.level)}${supplied ? " supplied" : ""}" title="${esc(LEVEL_LABEL[a.level] || a.level)}${supplied ? " · supplied by Claude, not in your case description: verify" : " · from your case description"}">${supplied ? '<span class="verify">verify</span>' : ""}${esc(a.cite)}</span>`;
+    const level = LEVEL_LABEL[a.level] || a.level;
+    let src, why, cls = "";
+    if (a.library) { src = `<span class="src lib">${esc(a.library)}</span>`; why = `from the library “${a.library}”`; }
+    else if (a.quote && a.quote_found) { src = '<span class="src text">your text</span>'; why = `quoted from your text: “${a.quote}”`; }
+    else if (a.quote) { src = '<span class="src bad">quote not found</span>'; why = `its quote isn't in your text: “${a.quote}”`; cls = " unsourced"; }
+    else { src = '<span class="src bad">no source</span>'; why = "neither quoted from your text nor from a selected library"; cls = " unsourced"; }
+    const verify = a.needs_review ? '<span class="verify" title="The library flags this citation as not yet checked against a source">verify</span>' : "";
+    return `<span class="auth-badge lvl-${esc(a.level)}${cls}" title="${esc(level)} · ${esc(why)}">${verify}${esc(a.cite)}${src}</span>`;
   };
 
   // Who wins when two rules reach opposite conclusions.
@@ -191,6 +197,7 @@ function renderTheory() {
     const unless = kids.length ? `<div class="unless">${kids.map((k) => `<div class="unless-row"><span class="kw kw-unless">UNLESS</span>${ruleBlock(k)}</div>`).join("")}</div>` : "";
     return `<div class="block rule${ex ? " exception" : ""}" data-rule="${esc(r.id)}">
       <div class="block-head"><span class="rid">${esc(r.id)}</span><span class="bname">${esc(r.name || "")}</span>${authBadge(r.authority)}</div>
+      ${!r.library && auth[r.authority]?.quote ? `<blockquote class="rule-quote">“${esc(auth[r.authority].quote)}”</blockquote>` : ""}
       <div class="slot"><span class="kw kw-if">IF</span><div class="pills">${ifs}</div></div>
       <div class="slot"><span class="kw kw-then">THEN</span><div class="pills">${then}</div></div>
       ${derivedRows(rowsFor)}${conflictHtml}${unless}
@@ -222,7 +229,9 @@ function renderTheory() {
         <div class="q-verdicts">${predicted ? `<span class="pred">Claude predicted ${verdictChip(predicted)}</span>` : ""}${record ? `<span class="pred">Lean: ${verdictChip(record, "record")}${burden && burden !== record ? verdictChip(burden, "on burden") : ""}</span>` : state.check ? "" : '<span class="sub">Not checked yet</span>'}${status}</div>
       </div>`;
     }).join("");
-    parts.push(`<div class="group"><div class="section-label">Questions</div>${qs}</div>`);
+    parts.push(`<div class="group"><div class="section-label">Questions</div>${qs}${unansweredBlocks(t)}</div>`);
+  } else if (t.unanswered?.length) {
+    parts.push(`<div class="group"><div class="section-label">Questions</div>${unansweredBlocks(t)}</div>`);
   }
 
   const tops = rules.filter((r) => !r.exception_of || !byId[r.exception_of]);
@@ -257,10 +266,19 @@ function renderTheory() {
   if (factParts.length) parts.push(`<div class="group"><div class="section-label">Facts</div>${factParts.join("")}</div>`);
 
   if (t.authorities?.length) {
-    const supplied = t.authorities.filter((a) => a.provided_in_case === false).length;
-    parts.push(`<details class="group authorities"${supplied ? " open" : ""}><summary class="section-label">Authorities (${t.authorities.length})${supplied ? ` · <span class="verify-count">${supplied} supplied by Claude: verify</span>` : ""}</summary>${t.authorities.map((a) => `<div class="auth-row">${authBadge(a.id)}<span class="sub">${esc(LEVEL_LABEL[a.level] || a.level)}${a.jurisdiction ? " · " + esc(a.jurisdiction) : ""}${a.enacted ? " · " + a.enacted : ""}</span></div>`).join("")}</details>`);
+    const review = t.authorities.filter((a) => a.needs_review).length;
+    const unsourced = t.authorities.filter((a) => !a.library && !a.quote_found).length;
+    const flags = [unsourced ? `${unsourced} without a source` : "", review ? `${review} to verify` : ""].filter(Boolean).join(" · ");
+    parts.push(`<details class="group authorities"${flags ? " open" : ""}><summary class="section-label">Authorities (${t.authorities.length})${flags ? ` · <span class="verify-count">${flags}</span>` : ""}</summary>${t.authorities.map((a) => `<div class="auth-row">${authBadge(a.id)}<span class="sub">${esc(LEVEL_LABEL[a.level] || a.level)}${a.jurisdiction ? " · " + esc(a.jurisdiction) : ""}${a.enacted ? " · " + a.enacted : ""}</span></div>`).join("")}</details>`);
   }
   $("#theory-view").innerHTML = parts.join("");
+}
+
+function unansweredBlocks(t) {
+  return (t.unanswered || []).map((u) => `<div class="block question unanswered">
+    <div class="q-text">${esc(u.question)}</div>
+    <div class="q-verdicts"><span class="chip">not answered</span><span>${u.needs ? `Needs ${esc(u.needs.replace(/^the /, "the "))}, which neither your text nor a selected library provides.` : "Neither your text nor a selected library provides the law."} Add it to the questions box or select a library that covers it.</span></div>
+  </div>`).join("");
 }
 
 // Hovering a claim highlights every claim with the same predicate.
@@ -319,6 +337,8 @@ function renderResults() {
       title = "Prediction differs: " + (m.text.split("\n")[0]); open = false;
     } else if (m.source.startsWith("#ledger")) {
       title = questionFor(m.line, leanLines) || "Ledger";
+    } else if (m.source === "(provenance)") {
+      title = "Law not traceable to your text or a library"; sub = ""; open = true;
     } else if (m.source === "(not sent to Lean)") {
       title = "Refused by the safety check"; sub = `line ${m.line}`; open = true;
     } else if (m.source.startsWith("#lawn_export")) {
@@ -419,7 +439,7 @@ async function checkLean() {
   $("#log").hidden = true;
   setStatus("busy", "Lean is checking…");
   try {
-    const res = await api("/api/check", { lean });
+    const res = await api("/api/check", { lean, facts: $("#facts").value, questions: $("#questions").value });
     state.check = res.check;
     state.leanChecked = lean;
     if (res.view) state.theory = res.view;

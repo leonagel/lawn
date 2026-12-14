@@ -1,77 +1,70 @@
 import Lawn
 
 /-!
-# Oral software deal and the statute of frauds
+# Oral sale of office chairs and the statute of frauds
 
-Alice (plaintiff) licensed software to Bob (defendant) for $10,000 under an oral
-agreement and delivered part of it. Bob refuses to pay and says the contract is
-unenforceable for want of a signed writing.
+Alice (plaintiff) agreed orally to sell Bob (defendant) 200 office chairs for
+$10,000 and delivered 40 of them. Bob refuses to pay and relies on the lack of
+a signed writing.
 
 Notes:
-* Treated the software license as a sale of goods under UCC Article 2, the majority view; courts divide on this.
-* Bob's denial of partial performance carries no burden; Alice must prove that Bob accepted module 1.
-* The answer turns on that disputed fact: as the record stands enforceability is open, and on the burden of proof the statute of frauds bars enforcement.
+* The law is the person's own statement of UCC §2-201(1) and (3)(c). No other law is used.
+* Whether Bob received and accepted the first 40 chairs is disputed. Alice must prove it. Bob's denial carries no burden.
+* As stated, (3)(c) makes the contract enforceable only "with respect to goods" received and accepted. The theory treats enforceability as a single question, so even if Alice wins it may cover only the 40 chairs delivered, not all 200.
+* Interest on the price can't be answered: neither the text nor a library gives the law on it.
 -/
 
 open Lawn
 
 namespace Draft
 
-def restatement17 : Authority :=
-  { cite := "Restatement (Second) of Contracts §17", level := .secondary, needsReview := true }
-def ucc2201 : Authority :=
-  { cite := "UCC §2-201(1)", level := .statute, needsReview := true }
+def ucc2201_1 : Authority :=
+  { cite := "UCC §2-201(1)", level := .statute,
+    quote := "Under UCC §2-201(1), a contract for the sale of goods for $500 or more is not enforceable unless there is a writing signed by the party against whom enforcement is sought." }
 def ucc2201_3c : Authority :=
-  { cite := "UCC §2-201(3)(c)", level := .statute, needsReview := true }
-def softwareIsGoods : Authority :=
-  { cite := "Majority view that software licenses are sales of goods (no specific citation)",
-    level := .secondary, needsReview := true }
+  { cite := "UCC §2-201(3)(c)", level := .statute,
+    quote := "Under §2-201(3)(c), a contract that doesn't meet that requirement but is valid in other respects is enforceable with respect to goods that have been received and accepted." }
 
 def C := var "c"
 
 def theory : Theory where
   rules := [
-    { id := "formation", name := "offer, acceptance and consideration form a contract",
-      authority := restatement17,
-      antecedents := [.pos (atom "offer" [C]), .pos (atom "acceptance" [C]),
-                      .pos (atom "consideration" [C])],
-      conclusion := .pos (atom "contract_formed" [C]) },
-    { id := "enforce", name := "a formed contract is enforceable", authority := restatement17,
-      antecedents := [.pos (atom "contract_formed" [C])],
-      conclusion := .pos (atom "enforceable" [C]) },
-    { id := "software_goods", name := "a software license is a sale of goods",
-      authority := softwareIsGoods,
-      antecedents := [.pos (atom "software_license" [C])],
-      conclusion := .pos (atom "sale_of_goods" [C]) },
-    { id := "sof", name := "statute of frauds", authority := ucc2201,
+    { id := "sof", name := "no signed writing: not enforceable", authority := ucc2201_1,
       antecedents := [.pos (atom "sale_of_goods" [C]), .pos (atom "price_at_least_500" [C]),
                       .neg (atom "signed_writing" [C])],
       conclusion := .neg (atom "enforceable" [C]) },
-    Rule.exception "sof_part_perf" "sof" ucc2201_3c
-      [.pos (atom "partial_performance" [C])] (args := [C])
-      (name := "goods received and accepted")
+    { id := "sof_goods_accepted", name := "valid otherwise, goods received and accepted",
+      authority := ucc2201_3c,
+      antecedents := [.pos (atom "valid_in_other_respects" [C]),
+                      .pos (atom "goods_received_and_accepted" [C])],
+      conclusion := .pos (atom "enforceable" [C]) }
   ]
   premises := [
-    { id := "f_offer", claim := .pos (atom "offer" ["c1"]), kind := .fact .stipulated },
-    { id := "f_accept", claim := .pos (atom "acceptance" ["c1"]), kind := .fact .stipulated },
-    { id := "f_consid", claim := .pos (atom "consideration" ["c1"]), kind := .fact .stipulated },
-    { id := "f_software", claim := .pos (atom "software_license" ["c1"]), kind := .fact .stipulated },
+    { id := "f_goods", claim := .pos (atom "sale_of_goods" ["c1"]), kind := .fact .stipulated,
+      note := "200 office chairs" },
     { id := "f_price", claim := .pos (atom "price_at_least_500" ["c1"]), kind := .fact .stipulated,
       note := "$10,000" },
     { id := "f_no_writing", claim := .neg (atom "signed_writing" ["c1"]), kind := .fact .stipulated,
       note := "oral agreement" },
-    { id := "p_partperf", claim := .pos (atom "partial_performance" ["c1"]),
-      kind := .fact .alleged .plaintiff, note := "Alice: Bob accepted module 1 by using it" },
-    { id := "d_partperf", claim := .neg (atom "partial_performance" ["c1"]),
-      kind := .fact .alleged, note := "Bob: module 1 was only a trial" }
+    { id := "f_valid", claim := .pos (atom "valid_in_other_respects" ["c1"]),
+      kind := .fact .stipulated, note := "both sides accept the deal was otherwise valid" },
+    { id := "p_accepted", claim := .pos (atom "goods_received_and_accepted" ["c1"]),
+      kind := .fact .alleged .plaintiff, note := "Alice: Bob kept and used the first delivery" },
+    { id := "d_accepted", claim := .neg (atom "goods_received_and_accepted" ["c1"]),
+      kind := .fact .alleged, note := "Bob: he rejected the chairs on delivery" }
   ]
+  -- (3)(c) applies to a contract "that doesn't meet that requirement", so it prevails over (1).
+  priorities := [("sof_goods_accepted", "sof")]
 
 theorem well_formed : theory.WellFormed := by ledger
 
 #ledger theory
 
--- Is the contract enforceable, given the statute of frauds in UCC §2-201?
+-- Is the contract enforceable?
 #ledger theory ⊢ .pos (atom "enforceable" ["c1"]) expect .open
 #ledger theory ⊢ .pos (atom "enforceable" ["c1"])
+
+-- unanswered: Can Alice also recover interest on the price?
+-- needs: the law on interest on an unpaid contract price
 
 end Draft

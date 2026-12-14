@@ -3,26 +3,37 @@ import Lawn
 /-!
 # The UCC statute of frauds (§2-201)
 
-Rules for whether a contract for the sale of goods is enforceable without a
-signed writing. They follow the official text of UCC §2-201, as most states
-enacted it (the $500 threshold; the 2003 amendments, which raised it to
-$5,000, were withdrawn without having been adopted). They also include the
-common-law formation rule that a statute of frauds defence presupposes.
+The statute of frauds for contracts for the sale of goods, as UCC §2-201
+states it, and nothing else: no case law, no Restatement, no general
+contract law.
 
-All rules take a contract variable `?c`. A case supplies ground facts about its
-own contract, e.g. `offer("c1")`, and asks about `enforceable("c1")`.
+* **(1)** A contract for the sale of goods for $500 or more is not
+  enforceable without a sufficient writing signed by the party against whom
+  enforcement is sought.
+* **(2)** Between merchants, a written confirmation that the recipient has
+  reason to know of satisfies (1) against the recipient, unless the recipient
+  gives written notice of objection within 10 days.
+* **(3)** A contract that fails (1) "but which is valid in other respects is
+  enforceable" (a) for specially manufactured goods, after a substantial
+  beginning before notice of repudiation; (b) if the party against whom
+  enforcement is sought admits in court that a contract was made; (c) for
+  goods paid for and accepted, or received and accepted.
 
-Exceptions to §2-201(1), each undercutting rule `sof`:
-* (2) merchant's written confirmation, without a timely objection;
-* (3)(a) specially manufactured goods, after a substantial beginning;
-* (3)(b) admission in court that a contract was made;
-* (3)(c) goods received and accepted, or payment made and accepted.
+All rules take a contract variable `?c`. The library only says when §2-201
+bars or permits enforcement. Everything else is a fact the case supplies:
+that the contract is a `sale_of_goods`, that it is `valid_in_other_respects`
+(formation and other defences), and the facts behind each exception.
+Without a §2-201 issue, the library says nothing about enforceability.
 
-Simplifications: the quantity limits in (3)(b) and (3)(c) ("but not beyond
-the quantity…") are not modelled, so these exceptions make the whole contract
-enforceable. The writing requirement is a single fact, `signed_writing(?c)`,
-meaning a writing signed by the party against whom enforcement is sought that
-is sufficient under §2-201(1).
+Simplifications: quantity is not modelled. A writing under (1) makes the
+contract enforceable only up to the quantity it shows, (3)(b) only up to the
+quantity admitted, and (3)(c) only "with respect to goods" paid for or
+received and accepted; here each applies to the whole contract. The writing
+requirement is a single fact, `signed_writing(?c)`: a writing sufficient under
+(1) and signed by the party against whom enforcement is sought.
+
+Source: checked on 2026-12-14 against the text at law.cornell.edu/ucc/2/2-201
+($500 threshold, 10-day objection period, the (3)(a)–(c) exceptions).
 -/
 
 namespace Lawn.Contracts.StatuteOfFrauds
@@ -31,15 +42,11 @@ def C : Term := var "c"
 
 /-! ## Vocabulary -/
 
-def offer (c : Term)                    : Atom := atom "offer" [c]
-def acceptance (c : Term)               : Atom := atom "acceptance" [c]
-def consideration (c : Term)            : Atom := atom "consideration" [c]
-def contractFormed (c : Term)           : Atom := atom "contract_formed" [c]
 def enforceable (c : Term)              : Atom := atom "enforceable" [c]
 def saleOfGoods (c : Term)              : Atom := atom "sale_of_goods" [c]
-def softwareLicense (c : Term)          : Atom := atom "software_license" [c]
 def priceAtLeast500 (c : Term)          : Atom := atom "price_at_least_500" [c]
 def signedWriting (c : Term)            : Atom := atom "signed_writing" [c]
+def validInOtherRespects (c : Term)     : Atom := atom "valid_in_other_respects" [c]
 def betweenMerchants (c : Term)         : Atom := atom "between_merchants" [c]
 def confirmationSent (c : Term)         : Atom := atom "written_confirmation_sent_within_reasonable_time" [c]
 def recipientKnewContents (c : Term)    : Atom := atom "recipient_had_reason_to_know_contents" [c]
@@ -50,31 +57,19 @@ def admittedInCourt (c : Term)          : Atom := atom "contract_admitted_in_cou
 def goodsReceivedAccepted (c : Term)    : Atom := atom "goods_received_and_accepted" [c]
 def paymentMadeAccepted (c : Term)      : Atom := atom "payment_made_and_accepted" [c]
 
-/-! ## Authorities -/
+/-! ## Rules -/
 
 def ucc (sub : String) : Authority :=
   { cite := s!"UCC §2-201{sub}", level := .statute }
 
-def restatement17 : Authority :=
-  { cite := "Restatement (Second) of Contracts §17", level := .secondary }
-
-def advent : Authority :=
-  { cite := "Advent Sys. Ltd. v. Unisys Corp., 925 F.2d 670 (3d Cir. 1991)",
-    level := .persuasivePrecedent, enacted := 19910205 }
-
-/-! ## Rules -/
+/-- The (3) exceptions: a contract valid in other respects is enforceable. -/
+private def subsection3 (id letter name : String) (conditions : List Lit) : Rule :=
+  { id, name, authority := ucc s!"(3)({letter})",
+    antecedents := .pos (validInOtherRespects C) :: conditions,
+    conclusion := .pos (enforceable C) }
 
 def rules : List Rule := [
-  { id := "formation", name := "offer, acceptance and consideration form a contract",
-    authority := restatement17,
-    antecedents := [.pos (offer C), .pos (acceptance C), .pos (consideration C)],
-    conclusion := .pos (contractFormed C) },
-  { id := "enforce", name := "a formed contract is enforceable", authority := restatement17,
-    antecedents := [.pos (contractFormed C)], conclusion := .pos (enforceable C) },
-  { id := "software_goods", name := "a software license is a sale of goods",
-    authority := advent,
-    antecedents := [.pos (softwareLicense C)], conclusion := .pos (saleOfGoods C) },
-  { id := "sof", name := "no signed writing: a sale of goods for $500 or more is unenforceable",
+  { id := "sof", name := "no signed writing: a sale of goods for $500 or more is not enforceable",
     authority := ucc "(1)",
     antecedents := [.pos (saleOfGoods C), .pos (priceAtLeast500 C), .neg (signedWriting C)],
     conclusion := .neg (enforceable C) },
@@ -82,22 +77,25 @@ def rules : List Rule := [
     [.pos (betweenMerchants C), .pos (confirmationSent C), .pos (recipientKnewContents C),
      .neg (objectionWithin10Days C)] (args := [C])
     (name := "merchant's confirmation, no objection within 10 days"),
-  Rule.exception "sof_special_manufacture" "sof" (ucc "(3)(a)")
-    [.pos (speciallyManufactured C), .pos (substantialBeginning C)] (args := [C])
-    (name := "specially manufactured goods, substantial beginning"),
-  Rule.exception "sof_admission" "sof" (ucc "(3)(b)")
-    [.pos (admittedInCourt C)] (args := [C])
-    (name := "contract admitted in pleading or testimony"),
-  Rule.exception "sof_goods_accepted" "sof" (ucc "(3)(c)")
-    [.pos (goodsReceivedAccepted C)] (args := [C])
-    (name := "goods received and accepted"),
-  Rule.exception "sof_payment_accepted" "sof" (ucc "(3)(c)")
-    [.pos (paymentMadeAccepted C)] (args := [C])
-    (name := "payment made and accepted")
+  subsection3 "sof_special_manufacture" "a" "specially manufactured goods, substantial beginning"
+    [.pos (speciallyManufactured C), .pos (substantialBeginning C)],
+  subsection3 "sof_admission" "b" "contract admitted in pleading, testimony or otherwise in court"
+    [.pos (admittedInCourt C)],
+  subsection3 "sof_goods_accepted" "c" "goods received and accepted"
+    [.pos (goodsReceivedAccepted C)],
+  subsection3 "sof_payment_accepted" "c" "payment made and accepted"
+    [.pos (paymentMadeAccepted C)]
 ]
 
-/-- An empty theory with the statute-of-frauds rules. Add a case's premises. -/
-def base : Theory := { rules, premises := [] }
+/-- (3) prevails over (1): it applies to "a contract which does not satisfy the
+requirements of subsection (1)". -/
+def priorities : List (String × String) :=
+  ["sof_special_manufacture", "sof_admission", "sof_goods_accepted", "sof_payment_accepted"].map
+    (·, "sof")
+
+/-- The §2-201 rules with no premises: what a draft builds on, and the
+library's reference theory for provenance checks. -/
+def base : Theory := { rules, premises := [], priorities }
 
 theorem rules_well_formed : base.WellFormed := by ledger
 
