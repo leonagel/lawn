@@ -111,11 +111,38 @@ function verdictMaps() {
       }
     } else if (!m.source.includes(" expect ")) {
       const v = verdictOf(m.text);
-      if (v) queries.set(friendly(m.source), v);
+      // Key by the literal Lean printed (`── lit ──`), which doesn't depend on
+      // how the source spelled it (`atom "p" ["c1"]` or a helper like `p "c1"`).
+      const printed = /── (.+?) ──/.exec(m.text)?.[1] || friendly(m.source);
+      if (v) queries.set(printed, { record: v, ...parseLedger(m.text) });
     }
   }
   return { summary, queries };
 }
+
+// From a query's ledger: the disputed premises the outcome turns on, and the
+// answer once unresolved allegations are decided against whoever must prove them.
+function parseLedger(text) {
+  const section = (title) => {
+    const i = text.indexOf(title);
+    if (i < 0) return [];
+    const out = [];
+    for (const line of text.slice(i + title.length).split("\n").slice(1)) {
+      const m = /^\s+\[(.+?)\] (.+?)\s{2,}\((\S+)\)(?: — (.*))?$/.exec(line);
+      if (!m) break;
+      out.push({ status: m[1], claim: m[2].trim(), id: m[3], note: m[4] || "" });
+    }
+    return out;
+  };
+  const b = /⇒ .+?: (ACCEPTED|REJECTED|still not accepted)/.exec(text);
+  return {
+    turnsOn: section("The outcome turns on:"),
+    failing: section("On the burden of proof, these allegations fail:"),
+    burden: b ? { ACCEPTED: "accepted", REJECTED: "rejected" }[b[1]] || "open" : null,
+  };
+}
+
+const ANSWER = { accepted: "Established", rejected: "Not established", open: "Undecided" };
 
 // ---------- theory view (blocks) ----------
 const LEVEL_RANK = { constitution: 5, statute: 4, regulation: 3, bindingPrecedent: 2, persuasivePrecedent: 1, secondary: 0 };
@@ -217,15 +244,34 @@ function renderTheory() {
     const qs = t.queries.map((q) => {
       const key = litKey(parseLit(q.claim));
       const s = summary.get(key);
-      const record = queries.get(key) || s?.record || null;
-      const burden = s?.burden || null;
+      const ledger = queries.get(key);
+      const record = ledger?.record || s?.record || null;
+      const burden = ledger?.burden || s?.burden || record;
       const predicted = q.expect !== "none" ? q.expect : null;
       const status = !record || !predicted ? "" : record === predicted
         ? `<span class="match ok" title="Claude's prediction matches Lean">✓</span>`
         : `<span class="match bad" title="Claude predicted ${esc(predicted)}; Lean computed ${esc(record)}">≠</span>`;
-      return `<div class="block question">
+      const answer = record ? `<div class="answer a-${record}"><span class="answer-label">${ANSWER[record]}</span>${
+        record === "open" ? "<span>as the record stands: the arguments for and against defeat each other.</span>"
+        : record === "accepted" ? "<span>An argument for it survives every challenge.</span>"
+        : "<span>No argument for it survives.</span>"}</div>` : "";
+      let why = "";
+      if (record === "open") {
+        const turns = (ledger?.turnsOn || []).map((d) =>
+          `<li>${pill(d.claim)} <span class="chip ${d.status.startsWith("alleged") ? "alleged" : ""}">${esc(d.status.replace(/, preponderance$/, ""))}</span>${d.note ? ` <span class="fact-note">${esc(d.note)}</span>` : ""}</li>`).join("");
+        const failing = (ledger?.failing || []).map((d) => pill(d.claim)).join(" ");
+        why = `<div class="undecided">
+          ${turns ? `<div class="u-label">It turns on:</div><ul class="turns">${turns}</ul>` : '<div class="u-label">The arguments for and against defeat each other.</div>'}
+          ${burden && burden !== "open"
+            ? `<div class="u-burden"><span class="u-label">On the burden of proof:</span> <span class="answer-label small a-${burden}">${ANSWER[burden]}</span>${failing ? ` <span class="sub">because these allegations aren't proven:</span> ${failing}` : ""}</div>`
+            : `<div class="u-burden"><span class="u-label">On the burden of proof:</span> still undecided.</div>`}
+        </div>`;
+      }
+      return `<div class="block question q-${record || "unchecked"}">
         <div class="q-text">${esc(q.question)}</div>
+        ${answer}
         <div class="q-row">${pill(q.claim, { verdict: record })}</div>
+        ${why}
         <div class="q-verdicts">${predicted ? `<span class="pred">Claude predicted ${verdictChip(predicted)}</span>` : ""}${record ? `<span class="pred">Lean: ${verdictChip(record, "record")}${burden && burden !== record ? verdictChip(burden, "on burden") : ""}</span>` : state.check ? "" : '<span class="sub">Not checked yet</span>'}${status}</div>
       </div>`;
     }).join("");
@@ -325,7 +371,22 @@ function renderResults() {
   const c = r.counts || {};
   if (c.error) setStatus("bad", `✗ ${c.error} error${c.error > 1 ? "s" : ""}`, "Lean rejected part of the theory. See below, or ask Claude to revise.");
   else if (c.disagreement) setStatus("warn", `⚠ ${c.disagreement} ${c.disagreement > 1 ? "predictions differ" : "prediction differs"} from the formal result`, "Claude predicted one verdict; Lean computed another. Check whether the theory or the prediction is wrong.");
-  else if (r.messages?.length) setStatus("ok", "✓ The theory checks", "Well formed; every prediction matches the formal result.");
+  else if (r.messages?.length) {
+    const { queries } = verdictMaps();
+    const open = [...queries.values()].filter((q) => q.record === "open").length;
+    const unanswered = state.theory?.unanswered?.length || 0;
+    const total = queries.size + unanswered;
+    const parts = [];
+    if (open) parts.push(`${open} undecided as the record stands, because ${open > 1 ? "they turn" : "it turns"} on disputed facts. See the question${open > 1 ? "s" : ""} for what ${open > 1 ? "they turn" : "it turns"} on and the answer on the burden of proof.`);
+    if (unanswered) parts.push(`${unanswered} not answered: neither your text nor a selected library has the law.`);
+    if (open || unanswered) {
+      const n = open + unanswered;
+      setStatus("warn", `⚖ ${n} of ${total} question${total > 1 ? "s" : ""} ${open && !unanswered ? "undecided" : unanswered && !open ? "not answered" : "without a decided answer"}`,
+                parts.join(" ") + " The theory itself checks.");
+    } else {
+      setStatus("ok", `✓ ${total > 1 ? `All ${total} questions` : "The question"} answered`, "The theory checks, and every prediction matches the formal result.");
+    }
+  }
   else setStatus("bad", "✗ Lean produced no output", r.stderr || "");
 
   const leanLines = $("#lean").value.split("\n");

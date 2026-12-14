@@ -310,7 +310,11 @@ checked against a source are marked "verify".
 
 4. **Read it as blocks.** The panel is drawn from the checked Lean itself, via
    `#lawn_export`, so it always matches what was checked. It shows:
-   - **questions**, with Claude's prediction next to Lean's verdict;
+   - **questions**, each leading with its answer: **Established**, **Not
+     established**, or **Undecided** as the record stands. An undecided question
+     lists the disputed facts it turns on, with who must prove each, and gives
+     the answer on the burden of proof. Claude's prediction is shown next to
+     Lean's verdict;
    - **facts**, grouped as agreed, found or alleged, with each disputed fact as
      a two-sided block that shows who must prove it;
    - **rules** as IF / THEN blocks of claim pills, with their exceptions nested

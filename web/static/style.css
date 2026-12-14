@@ -251,3 +251,20 @@ input.full { font: 13px var(--sans); border: 1px solid var(--line); border-radiu
 .rule-quote { margin: 0 0 8px; padding: 4px 10px; border-left: 3px solid #9fd0b5; background: #f6fbf8; color: #3b3e44; font: italic 12.5px/1.5 var(--serif); }
 .question.unanswered { border-left-color: #b0aa9c; background: #faf9f5; }
 .question.unanswered .q-verdicts { color: #4a4d52; }
+
+/* Answers */
+.answer { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 8px; font-size: 12.5px; color: #4a4d52; }
+.answer-label { font: 700 12px var(--sans); text-transform: uppercase; letter-spacing: .05em; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.answer-label.small { font-size: 10.5px; padding: 1px 6px; }
+.a-accepted { background: var(--accepted-bg); color: var(--accepted); }
+.answer.a-accepted, .answer.a-rejected, .answer.a-open { background: none; }
+.answer.a-accepted .answer-label { background: var(--accepted-bg); color: var(--accepted); }
+.answer.a-rejected .answer-label, .a-rejected { background: var(--rejected-bg); color: var(--rejected); }
+.answer.a-open .answer-label, .a-open { background: var(--open-bg); color: var(--open); }
+.question.q-open { border-left-color: var(--open); }
+.question.q-accepted { border-left-color: var(--accepted); }
+.question.q-rejected { border-left-color: var(--rejected); }
+.undecided { margin: 8px 0 2px; padding: 8px 10px; background: #fffaf0; border: 1px solid #f0dfae; border-radius: 8px; font-size: 12.5px; display: flex; flex-direction: column; gap: 6px; }
+.u-label { font-weight: 600; color: #3b3e44; }
+.turns { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.u-burden { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
