@@ -1,0 +1,84 @@
+import Lawn.Semantics
+
+/-!
+# Assumption ledger
+
+The ledger is the legal counterpart of `#print axioms`. For a conclusion, it
+reports:
+* whether the conclusion is accepted,
+* the premises and authorities it rests on,
+* the challengers it survives, and how each is answered,
+* if it is not accepted, the disputed premises the outcome turns on.
+
+Use it with `#eval theory.report lit`.
+-/
+
+namespace Lawn
+
+private def dedupBy {α : Type} (key : α → String) : List α → List α
+  | [] => []
+  | x :: xs =>
+    let rest := dedupBy key xs
+    if rest.any (key · == key x) then rest else x :: rest
+
+namespace Theory
+
+private def premiseLines (ps : List Premise) : String :=
+  String.join <| (dedupBy (·.id) ps).map fun p =>
+    s!"  [{p.kind.describe}] {p.claim}    ({p.id}){if p.note.isEmpty then "" else " — " ++ p.note}\n"
+
+private def ruleLines (rs : List Rule) : String :=
+  String.join <| (dedupBy (·.id) rs).map fun r =>
+    s!"  {r.id}: {r.conclusion}    · {r.authority}\n"
+
+def ledger (t : Theory) (l : Lit) : String := Id.run do
+  let f := t.framework
+  let g := f.grounded
+  let ixs := indexed f.args
+  let pro := ixs.filter fun (_, a) => a.conclusion == l
+  let con := ixs.filter fun (_, a) => a.conclusion == l.negate
+  let mut out := s!"── {l} ──\n"
+  match pro.find? (fun (i, _) => g.contains i) with
+  | some (i, a) =>
+    out := out ++ "ACCEPTED (grounded)\n\nArgument:\n" ++ Argument.render "  " a
+    out := out ++ "\nRests on premises:\n" ++ premiseLines a.premises
+    out := out ++ "\nRests on rules:\n" ++ ruleLines a.rules
+    let challengers := f.attackersOf i
+    unless challengers.isEmpty do
+      out := out ++ "\nSurvives challenges:\n"
+      for j in challengers do
+        let c := f.arg j
+        let how := (t.defeats c a).map toString |>.getD "attacks"
+        let answeredBy := (f.attackersOf j).filter g.contains
+          |>.map (fun k => toString (f.arg k).conclusion)
+        out := out ++ s!"  {c.conclusion} {how} it; answered by: {", ".intercalate answeredBy}\n"
+      let defenders := challengers.flatMap fun j => (f.attackersOf j).filter g.contains
+      let defence := defenders.flatMap fun k => (f.arg k).premises
+      out := out ++ "\nAnswering those challenges rests on:\n" ++ premiseLines defence
+        ++ ruleLines (defenders.flatMap fun k => (f.arg k).rules)
+  | none =>
+    out := out ++ "NOT ACCEPTED\n"
+    let listArgs := fun (title : String) (xs : List (Nat × Argument)) => Id.run do
+      let mut s := s!"\n{title}:\n"
+      if xs.isEmpty then s := s ++ "  (none)\n"
+      for (i, a) in xs do
+        s := s ++ s!"  [{f.label g i}]\n" ++ Argument.render "    " a
+      return s
+    out := out ++ listArgs s!"Arguments for {l}" pro
+    out := out ++ listArgs s!"Arguments for {l.negate}" con
+    -- Non-firm premises that stand against an undecided counter-argument.
+    let undecided := ixs.filter fun (i, _) => f.label g i == .undecided
+    let disputed := undecided.filterMap fun
+      | (_, .premise p) =>
+        if !p.firm && undecided.any (fun (_, b) => b.conclusion.contradicts p.claim)
+        then some p else none
+      | _ => none
+    unless disputed.isEmpty do
+      out := out ++ "\nThe outcome turns on:\n" ++ premiseLines disputed
+  out := out ++ s!"\nClosed world: {f.size} arguments built from {t.premises.length} premises and {t.rules.length} rules.\n"
+  return out
+
+def report (t : Theory) (l : Lit) : IO Unit := IO.println (t.ledger l)
+
+end Theory
+end Lawn
