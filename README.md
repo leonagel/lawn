@@ -15,6 +15,7 @@ premises visible.
 
 ```lean
 theorem found_enforceable : found.Accepted enforceable := by ledger
+#ledger found ⊢ enforceable
 ```
 
 ```
@@ -78,6 +79,30 @@ deterministic and kernel-checkable. `theory.problems`, or the proposition
 exceptions whose arguments don't match their target. See
 [`Examples/Agency.lean`](Examples/Agency.lean).
 
+### Writing a theory
+
+```lean
+open Lawn
+
+def ucc : Authority := { cite := "UCC §2-201(1)", level := .statute }
+
+def t : Theory where
+  rules := [
+    { id := "sof", authority := ucc,
+      antecedents := [atom "sale_of_goods" ["c1"], .neg (atom "signed_writing" ["c1"])],
+      conclusion := .neg (atom "enforceable" ["c1"]) } ]
+  premises := [
+    { id := "f1", claim := atom "sale_of_goods" ["c1"], kind := .fact .stipulated },
+    { id := "f2", claim := .neg (atom "signed_writing" ["c1"]),
+      kind := .fact .alleged .defendant } ]
+
+#ledger t ⊢ .neg (atom "enforceable" ["c1"]) expect .accepted
+```
+
+Add rules with variables (`var "d"`), exceptions (`Rule.exception`) and
+explicit priorities as the analysis grows. `#ledger t` shows the verdict of
+every conclusion as you go.
+
 ### How arguments defeat each other
 
 | Attack | Target | Succeeds when |
@@ -116,6 +141,15 @@ On the burden of proof, these allegations fail:
   [alleged · burden: plaintiff, preponderance] partial_performance(c1)
   ⇒ enforceable(c1): REJECTED (¬enforceable(c1) accepted)
 ```
+
+### Burden of proof
+
+Grounded semantics leaves a genuine factual dispute UNDEC, and the verdict
+`open`. A court cannot leave it there. `theory.onBurden` drops every unresolved
+allegation whose proponent bears the burden of proving it, and the opposing
+allegation then stands. `AcceptedOnBurden t lit` is the corresponding
+proposition. Ledgers and summaries report both views: **as the record stands**
+and **on the burden of proof**.
 
 ### `ledger` and `#ledger`
 
@@ -241,7 +275,10 @@ You need [elan](https://github.com/leanprover/elan). The pinned toolchain is in
 lake build
 ```
 
-The build checks every theorem and prints the example ledgers and reports.
+The build checks every theorem (27 across the library and examples) and every
+`#ledger … expect`, and prints the example ledgers and reports. For ledgers in
+the editor, open the project in VS Code with the Lean 4 extension: `#ledger`
+output appears in the infoview.
 
 ## Project layout
 
@@ -273,8 +310,9 @@ Examples/
 - [x] Rules with variables, bound by matching
 - [x] Burden of proof: unresolved disputes decided against the burdened party
 - [x] Dates and amounts in intake (deadlines, thresholds, caps)
-- [ ] Surface syntax: `rule … if … then … unless …`
 - [x] `ledger` tactic that explains failed proofs; `#ledger` command with expectations
+- [x] First library: Cal. Civ. Code §1950.5 (security deposits)
+- [ ] Surface syntax: `rule … if … then … unless …`
 - [ ] Click-through from ledger output to rule definitions and their citations
 - [ ] Dates when rules are in force, so one theory covers several versions of a statute
 - [ ] Case law in the security-deposit library, and review by a California practitioner
