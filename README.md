@@ -14,7 +14,7 @@ claim to prove that a legal conclusion is *true*. It checks that a conclusion
 premises visible.
 
 ```lean
-theorem found_enforceable : found.Accepted enforceable := by decide +kernel
+theorem found_enforceable : found.Accepted enforceable := by ledger
 ```
 
 ```
@@ -97,8 +97,9 @@ Rule preference applies three tests in order:
 
 An argument is **IN** if it is in the grounded extension, **OUT** if an IN
 argument defeats it, and **UNDEC** otherwise. `theory.Accepted lit` holds when
-some argument for `lit` is IN. Everything is computable, so `decide +kernel`
-checks it in Lean's kernel.
+some argument for `lit` is IN. Everything is computable, so Lean's kernel
+checks it by evaluation. A `Verdict` is `accepted`, `open` (some argument is
+UNDEC) or `rejected`.
 
 When a conclusion isn't accepted, the ledger names the disputed premises the
 outcome turns on:
@@ -109,8 +110,52 @@ NOT ACCEPTED
 ...
 The outcome turns on:
   [alleged · burden: plaintiff, preponderance] partial_performance(c1)
-  [alleged · burden: defendant, preponderance] ¬partial_performance(c1)
+  [alleged] ¬partial_performance(c1)
+
+On the burden of proof, these allegations fail:
+  [alleged · burden: plaintiff, preponderance] partial_performance(c1)
+  ⇒ enforceable(c1): REJECTED (¬enforceable(c1) accepted)
 ```
+
+### `ledger` and `#ledger`
+
+The **`ledger` tactic** proves a goal by kernel evaluation. When the proof
+fails, the error explains why. It doesn't just say the proposition is false:
+
+```lean
+theorem wrong : (carpet.outcome).refundAtMost = 0 := by
+  ledger using carpet.theory
+```
+
+```
+error: Tactic `decide` proved that the proposition
+  carpet.outcome.refundAtMost = 0
+is false
+
+── ledger ──
+  record    burden    conclusion
+  open      rejected  authorized_purpose(carpet)
+  open      rejected  deduction_valid(carpet)
+  open      accepted  ¬deduction_valid(carpet)
+  open      accepted  ¬applicable(e1, carpet)
+  open      accepted  wrongfully_retained(carpet)
+```
+
+For goals built from `Accepted`, `AcceptedOnBurden`, `WellFormed`, `¬` and `∧`,
+`ledger` finds the theory and conclusion itself and attaches the full ledger.
+For other goals, name them: `ledger using t` gives every conclusion's verdict,
+and `ledger using t ⊢ lit` gives one full ledger.
+
+The **`#ledger` command** shows ledgers in the editor and checks expectations
+in the build:
+
+```lean
+#ledger found                                   -- every conclusion's verdict
+#ledger found ⊢ enforceable                     -- the full ledger
+#ledger contested ⊢ enforceable expect .open    -- fails the build if the verdict differs
+```
+
+It also warns, at the theory, about anything `theory.problems` reports.
 
 ## Example: the statute of frauds
 
@@ -166,8 +211,8 @@ Security owed to tenant: $600.00
 ```
 
 The landlord bears the burden on deductions under §1950.5(m), so an unresolved
-dispute over wear and tear goes to the tenant. `carpet.explain lit` prints the
-full ledger for any conclusion.
+dispute over wear and tear goes to the tenant. `#ledger carpet.theory ⊢ lit`
+shows the full ledger for any conclusion.
 
 | Subdivision | Encoded as |
 |---|---|
@@ -213,6 +258,7 @@ Lawn/
   Semantics.lean   argument graph, grounded extension, verdicts
   Burden.lean      resolving unresolved disputes against the burdened party
   Ledger.lean      what a conclusion rests on, or turns on
+  Command.lean     the `ledger` tactic and `#ledger` command
 Library/California/SecurityDeposit/
   Statute.lean     §1950.5 vocabulary and rules
   Scenario.lean    intake, outcome, report
@@ -228,7 +274,8 @@ Examples/
 - [x] Burden of proof: unresolved disputes decided against the burdened party
 - [x] Dates and amounts in intake (deadlines, thresholds, caps)
 - [ ] Surface syntax: `rule … if … then … unless …`
-- [ ] `#ledger` command and editor-friendly output
+- [x] `ledger` tactic that explains failed proofs; `#ledger` command with expectations
+- [ ] Click-through from ledger output to rule definitions and their citations
 - [ ] Dates when rules are in force, so one theory covers several versions of a statute
 - [ ] Case law in the security-deposit library, and review by a California practitioner
 - [ ] Case-based reasoning: factors, analogy and distinguishing (HYPO/CATO)

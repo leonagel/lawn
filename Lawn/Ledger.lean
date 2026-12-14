@@ -89,5 +89,19 @@ def ledger (t : Theory) (l : Lit) : String := Id.run do
 
 def report (t : Theory) (l : Lit) : IO Unit := IO.println (t.ledger l)
 
+/-- Every conclusion some rule instance reaches, with its verdict as the record
+stands and on the burden of proof. Exceptions show up as `¬applicable(…)`. -/
+def summary (t : Theory) : String :=
+  let concls := dedup <| t.framework.args.filterMap fun
+    | a@(.apply _ _) => some a.conclusion
+    | .premise _ => none
+  let strict := t.verdicts concls
+  let burden := t.onBurden.verdicts concls
+  let pad (s : String) (n : Nat) := s ++ "".pushn ' ' (n - s.length)
+  let rows := (concls.zip (strict.zip burden)).map fun (l, v, b) =>
+    s!"  {pad (toString v) 9} {pad (toString b) 9} {l}\n"
+  s!"  {pad "record" 9} {pad "burden" 9} conclusion\n" ++ String.join rows ++
+    s!"\nClosed world: {t.framework.size} arguments built from {t.premises.length} premises and {t.rules.length} rules.\n"
+
 end Theory
 end Lawn

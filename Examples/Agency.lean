@@ -55,16 +55,16 @@ def theory : Theory where
     fact "f8" (made "bo" "sale")
   ]
 
-theorem well_formed : theory.WellFormed := by decide +kernel
+theorem well_formed : theory.WellFormed := by ledger
 
 -- Matching binds ?agent := ada, ?principal := acme, ?contract := lease.
-theorem acme_bound_by_lease : theory.Accepted (bound "acme" "lease") := by decide +kernel
+theorem acme_bound_by_lease : theory.Accepted (bound "acme" "lease") := by ledger
 
 -- The exception defeats only the loan instance.
-theorem acme_not_bound_by_loan : ¬ theory.Accepted (bound "acme" "loan") := by decide +kernel
+theorem acme_not_bound_by_loan : ¬ theory.Accepted (bound "acme" "loan") := by ledger
 
 -- Bo acted without authority, so no instance applies to the sale.
-theorem beta_not_bound_by_sale : ¬ theory.Accepted (bound "beta" "sale") := by decide +kernel
+theorem beta_not_bound_by_sale : ¬ theory.Accepted (bound "beta" "sale") := by ledger
 
 -- A rule whose conclusion uses a variable no antecedent binds is reported.
 def broken : Theory where
@@ -73,6 +73,7 @@ def broken : Theory where
               antecedents := [agentOf A P], conclusion := bound P C }]
 
 #eval broken.problems
-#eval theory.report (bound "acme" "loan")
+#ledger theory
+#ledger theory ⊢ bound "acme" "loan" expect .rejected
 
 end Examples.Agency

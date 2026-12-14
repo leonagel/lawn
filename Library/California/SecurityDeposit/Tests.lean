@@ -3,7 +3,9 @@ import Library.California.SecurityDeposit.Scenario
 /-!
 # Golden scenarios for §1950.5
 
-Each scenario's expected outcome is a theorem checked by the kernel. These are
+Each scenario's expected outcome is a theorem checked by the kernel, proved
+with `ledger`. If one fails, the error message shows every conclusion's
+verdict for that scenario, as the record stands and on the burden of proof. These are
 hand-built hypotheticals, not reported decisions, and a California
 practitioner should review them before anyone relies on the library.
 
@@ -31,7 +33,7 @@ def compliant : Scenario :=
 theorem compliant_nothing_owed :
     (compliant.outcome).refundAtMost = 0 ∧
     (compliant.outcome).statutoryDamages = .rejected := by
-  decide +kernel
+  ledger using compliant.theory
 
 /-! ## 2. Disputed wear and tear -/
 
@@ -48,12 +50,12 @@ def carpet : Scenario :=
 theorem carpet_open :
     (carpet.outcome .strict).refundAtLeast = 0 ∧
     (carpet.outcome .strict).refundAtMost = 60000 := by
-  decide +kernel
+  ledger using carpet.theory
 
 -- The landlord bears the burden under (m), so on the burden the deduction fails.
 theorem carpet_on_burden : (carpet.outcome).refundAtMost = 60000 ∧
     (carpet.outcome).refundAtLeast = 60000 := by
-  decide +kernel
+  ledger using carpet.theory
 
 /-! ## 3. Late statement in bad faith -/
 
@@ -73,12 +75,13 @@ theorem lateBadFaith_forfeits :
     (lateBadFaith.outcome).refundAtMost = 30000 ∧
     (lateBadFaith.outcome).statutoryDamages = .accepted ∧
     (lateBadFaith.outcome).statutoryDamagesCap = 400000 := by
-  decide +kernel
+  ledger using lateBadFaith.theory
 
 -- A late statement without bad faith does not forfeit a proper deduction.
-theorem late_without_bad_faith :
-    ({ lateBadFaith with badFaith := .unaddressed }.outcome).refundAtMost = 0 := by
-  decide +kernel
+def lateGoodFaith : Scenario := { lateBadFaith with badFaith := .unaddressed }
+
+theorem late_without_bad_faith : (lateGoodFaith.outcome).refundAtMost = 0 := by
+  ledger using lateGoodFaith.theory
 
 /-! ## 4. The $125 documentation threshold -/
 
@@ -96,13 +99,15 @@ def smallUndocumented : Scenario :=
 theorem small_excused :
     (smallUndocumented.outcome).forfeited = .rejected ∧
     (smallUndocumented.outcome).refundAtMost = 0 := by
-  decide +kernel
+  ledger using smallUndocumented.theory
 
 -- A timely request under (h)(5) revives the duty, so bad-faith noncompliance forfeits.
+def smallRequested : Scenario := { smallUndocumented with documentationRequested := true }
+
 theorem small_requested :
-    ({ smallUndocumented with documentationRequested := true }.outcome).forfeited = .accepted ∧
-    ({ smallUndocumented with documentationRequested := true }.outcome).refundAtMost = 10000 := by
-  decide +kernel
+    (smallRequested.outcome).forfeited = .accepted ∧
+    (smallRequested.outcome).refundAtMost = 10000 := by
+  ledger using smallRequested.theory
 
 /-! ## 5. The initial inspection -/
 
@@ -118,14 +123,16 @@ def inspection : Scenario :=
 
 -- (f)(4) bars a repair not identified at the initial inspection…
 theorem inspection_bars : (inspection.outcome).refundAtMost = 40000 := by
-  decide +kernel
+  ledger using inspection.theory
 
 -- …unless (f)(6) applies: the tenant's possessions hid it.
-theorem inspection_hidden :
-    ({ inspection with
-        deductions := inspection.deductions.map fun (x : Deduction) =>
-          { x with hiddenByPossessions := .found true } }.outcome).refundAtMost = 0 := by
-  decide +kernel
+def inspectionHidden : Scenario :=
+  { inspection with
+    deductions := inspection.deductions.map fun (x : Deduction) =>
+      { x with hiddenByPossessions := .found true } }
+
+theorem inspection_hidden : (inspectionHidden.outcome).refundAtMost = 0 := by
+  ledger using inspectionHidden.theory
 
 /-! ## 6. The deposit cap -/
 
@@ -137,26 +144,28 @@ def twoMonths : Scenario :=
     collected := ⟨2024, 8, 1⟩ }
 
 theorem cap_exceeded : (twoMonths.outcome).excessSecurity = .accepted := by
-  decide +kernel
+  ledger using twoMonths.theory
 
-theorem cap_small_landlord :
-    ({ twoMonths with smallLandlord := true }.outcome).excessSecurity = .rejected := by
-  decide +kernel
+def smallLandlordCase : Scenario := { twoMonths with smallLandlord := true }
+def serviceMemberCase : Scenario := { smallLandlordCase with serviceMember := true }
+def collectedEarly : Scenario := { twoMonths with collected := ⟨2024, 1, 1⟩ }
+
+theorem cap_small_landlord : (smallLandlordCase.outcome).excessSecurity = .rejected := by
+  ledger using smallLandlordCase.theory
 
 theorem cap_small_landlord_service_member :
-    ({ twoMonths with smallLandlord := true, serviceMember := true }.outcome).excessSecurity
-      = .accepted := by
-  decide +kernel
+    (serviceMemberCase.outcome).excessSecurity = .accepted := by
+  ledger using serviceMemberCase.theory
 
-theorem cap_before_effective_date :
-    ({ twoMonths with collected := ⟨2024, 1, 1⟩ }.outcome).excessSecurity = .rejected := by
-  decide +kernel
+theorem cap_before_effective_date : (collectedEarly.outcome).excessSecurity = .rejected := by
+  ledger using collectedEarly.theory
 
 /-! ## 7. "Nonrefundable" -/
 
-theorem nonrefundable :
-    ({ base with nonrefundableClause := true }.outcome).nonrefundableClause = .accepted := by
-  decide +kernel
+def nonrefundableLease : Scenario := { base with nonrefundableClause := true }
+
+theorem nonrefundable : (nonrefundableLease.outcome).nonrefundableClause = .accepted := by
+  ledger using nonrefundableLease.theory
 
 /-! ## 8. Successors in interest (two variables: ?s and ?l) -/
 
@@ -172,24 +181,26 @@ def sold : Scenario :=
 -- (k)(1) binds ?s := oak_llc, ?l := olivia: no transfer and no return to the tenant.
 theorem sold_oak_liable :
     (sold.outcome).successors.lookup "oak_llc" = some .accepted := by
-  decide +kernel
+  ledger using sold.theory
 
 -- The security was transferred to pine_llc, so (k)(1) does not apply to it.
 theorem sold_pine_not_liable :
     (sold.outcome).successors.lookup "pine_llc" = some .rejected := by
-  decide +kernel
+  ledger using sold.theory
 
 -- Elm's (k)(3) good faith is disputed: open on the record, and on the burden
 -- (which elm bears) elm is liable.
 theorem sold_elm :
     (sold.outcome .strict).successors.lookup "elm_llc" = some .open ∧
     (sold.outcome).successors.lookup "elm_llc" = some .accepted := by
-  decide +kernel
+  ledger using sold.theory
 
 -- If the landlord returned the security to the tenant instead, no successor is liable.
+def soldReturned : Scenario := { sold with returnedOnTransfer := true }
+
 theorem sold_returned :
-    ({ sold with returnedOnTransfer := true }.outcome).successors.all (·.2 == Verdict.rejected) := by
-  decide +kernel
+    (soldReturned.outcome).successors.all (·.2 == Verdict.rejected) := by
+  ledger using soldReturned.theory
 
 /-! ## Well-formedness
 
@@ -197,13 +208,15 @@ Every schema binds the variables in its conclusion, and every exception names
 its target's variables correctly. -/
 
 theorem rules_well_formed : sold.theory.WellFormed ∧ carpet.theory.WellFormed := by
-  decide +kernel
+  ledger
 
 /-! ## Reports -/
 
 #eval carpet.report
 #eval lateBadFaith.report
-#eval carpet.explain (.pos (valid "carpet"))
+#ledger carpet.theory ⊢ valid "carpet" expect .open
+#ledger carpet.theory.onBurden ⊢ valid "carpet" expect .rejected
+#ledger carpet.theory
 #eval sold.report
 
 end Lawn.CA.SecurityDeposit.Tests

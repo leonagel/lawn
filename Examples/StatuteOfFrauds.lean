@@ -101,25 +101,26 @@ def found : Theory where
 -- While partial performance is disputed, neither side's position is justified.
 theorem contested_open :
     ¬ contested.Accepted enforceable ∧ ¬ contested.Accepted enforceable.negate := by
-  decide +kernel
+  ledger
 
 -- Alice bears the burden of proving partial performance. If the dispute stays
 -- unresolved she loses on it, and the statute of frauds bars enforcement.
 theorem contested_on_burden : contested.AcceptedOnBurden enforceable.negate := by
-  decide +kernel
+  ledger
 
 -- Once the court finds partial performance, the exception undercuts the
 -- statute of frauds and the common-law rule stands.
 theorem found_enforceable : found.Accepted enforceable := by
-  decide +kernel
+  ledger
 
 -- The statute still makes it a sale of goods; it just doesn't bar enforcement.
 theorem found_goods : found.Accepted saleOfGoods := by
-  decide +kernel
+  ledger
 
 /-! ## Ledgers -/
 
-#eval contested.report enforceable
-#eval found.report enforceable
+#ledger contested ⊢ enforceable expect .open
+#ledger found ⊢ enforceable expect .accepted
+#ledger found ⊢ enforceable
 
 end Examples.StatuteOfFrauds
