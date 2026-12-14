@@ -234,8 +234,6 @@ function renderTheory() {
     parts.push(`<div class="group"><div class="section-label">Questions</div>${unansweredBlocks(t)}</div>`);
   }
 
-  const tops = rules.filter((r) => !r.exception_of || !byId[r.exception_of]);
-  if (tops.length) parts.push(`<div class="group"><div class="section-label">Rules</div>${tops.map(ruleBlock).join("")}</div>`);
 
   // Facts: disputes as two-sided blocks, the rest by status.
   const premises = t.premises || [];
@@ -264,6 +262,10 @@ function renderTheory() {
     factParts.push(`<div class="block facts"><div class="lane-label">${label}</div><div class="fact-list">${ps.map((p) => `<div class="fact">${pill(p.claim)}${kind === "alleged" || kind === "interpretation" ? `<span class="fact-meta">${factBadges(p)}</span>` : ""}${p.note ? `<span class="fact-note">${esc(p.note)}</span>` : ""}</div>`).join("")}</div></div>`);
   }
   if (factParts.length) parts.push(`<div class="group"><div class="section-label">Facts</div>${factParts.join("")}</div>`);
+
+  // The reasoning comes after the facts it works from.
+  const tops = rules.filter((r) => !r.exception_of || !byId[r.exception_of]);
+  if (tops.length) parts.push(`<div class="group"><div class="section-label">Rules</div>${tops.map(ruleBlock).join("")}</div>`);
 
   if (t.authorities?.length) {
     const review = t.authorities.filter((a) => a.needs_review).length;

@@ -311,11 +311,11 @@ checked against a source are marked "verify".
 4. **Read it as blocks.** The panel is drawn from the checked Lean itself, via
    `#lawn_export`, so it always matches what was checked. It shows:
    - **questions**, with Claude's prediction next to Lean's verdict;
+   - **facts**, grouped as agreed, found or alleged, with each disputed fact as
+     a two-sided block that shows who must prove it;
    - **rules** as IF / THEN blocks of claim pills, with their exceptions nested
      inside as UNLESS blocks, and conflicts between rules shown together with
      which rule prevails and why;
-   - **facts**, grouped as agreed, found or alleged, with each disputed fact as
-     a two-sided block that shows who must prove it;
    - **authorities**, each with its source;
    - questions that couldn't be answered, with the law they need;
    - Claude's interpretive choices, under **Review these choices**.
