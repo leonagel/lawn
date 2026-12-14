@@ -266,6 +266,61 @@ decisions. **Have a California practitioner review the encoding before relying
 on it.** Case law, the successor provisions other than (k)(1) and (k)(3),
 (h)(3) estimates and move-in photographs are not yet encoded.
 
+## Web GUI: draft theories with Claude
+
+`web/` is a local web app for drafting theories without writing Lean:
+
+1. **Describe** the law and the facts in plain text, and ask your question.
+2. **Formalize with Claude.** Claude (`claude-opus-5-5`) turns the text into a
+   theory: authorities, rules with variables, exceptions, premises with their
+   status and burden, and the questions to check, each with Claude's predicted
+   verdict. Interpretive choices it made appear under **Review these choices**.
+3. **Check.** The theory is rendered to Lean and checked by the kernel. If Lean
+   rejects it, for example because of an unbound variable, Claude repairs it
+   (at most twice). The results panel shows every conclusion's verdict, as the
+   record stands and on the burden of proof, plus the full ledger for each
+   question.
+
+When a formal verdict differs from Claude's prediction, it is flagged, not
+silently fixed. Either the theory or the prediction is wrong, and that is for
+you to judge. You can ask Claude to **revise** in plain words, or edit the
+generated Lean directly and re-check. Hand edits are passed along on the next
+revision. **Download .lean** saves the theory as a file you can keep in the
+repo.
+
+### Running it
+
+```bash
+python3 -m venv web/.venv
+```
+
+```bash
+web/.venv/bin/pip install -r web/requirements.txt
+```
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY
+```
+
+```bash
+web/.venv/bin/python web/server.py
+```
+
+Then open <http://127.0.0.1:8765>. The server builds `Lawn` on start, listens
+on localhost only, and checks drafts in `web/.work/`. Requests use adaptive
+thinking at high effort, prompt caching for the system prompt, and the API's
+server-side refusal fallback (`fallbacks: "default"`).
+
+| File | Role |
+|---|---|
+| `web/prompt.md` | The formalizer's instructions: lawn's model, literal syntax, modelling rules, a worked example |
+| `web/schema.py` | JSON schema for Claude's structured output |
+| `web/leangen.py` | Theory JSON → Lean source |
+| `web/checker.py` | Runs `lake env lean --json` and classifies messages |
+| `web/formalize.py` | Claude call, render, check, repair loop |
+| `web/server.py` | Standard-library HTTP server and job queue |
+| `web/static/` | The single-page UI |
+
 ## Getting started
 
 You need [elan](https://github.com/leanprover/elan). The pinned toolchain is in
@@ -303,6 +358,7 @@ Library/California/SecurityDeposit/
 Examples/
   StatuteOfFrauds.lean
   Agency.lean      rules with variables
+web/               local web GUI: Claude formalizer + Lean checker
 ```
 
 ## Roadmap
@@ -312,13 +368,14 @@ Examples/
 - [x] Dates and amounts in intake (deadlines, thresholds, caps)
 - [x] `ledger` tactic that explains failed proofs; `#ledger` command with expectations
 - [x] First library: Cal. Civ. Code §1950.5 (security deposits)
+- [x] Web GUI with a Claude-based formalizer
 - [ ] Surface syntax: `rule … if … then … unless …`
 - [ ] Click-through from ledger output to rule definitions and their citations
 - [ ] Dates when rules are in force, so one theory covers several versions of a statute
 - [ ] Case law in the security-deposit library, and review by a California practitioner
 - [ ] Case-based reasoning: factors, analogy and distinguishing (HYPO/CATO)
 - [ ] Cheaper argument construction for large theories
-- [ ] LLM-assisted formalization of statutes, with each rule traceable to its source text
+- [ ] Trace each formalized rule back to the sentence of the source text it came from
 
 ## Prior art
 

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lawn · draft and check legal theories</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">lawn</span><span class="tag">draft legal theories in plain text, check them in Lean</span></div>
+  <div class="top-actions">
+    <button id="btn-new" class="ghost" title="Start over">New</button>
+    <button id="btn-download" class="ghost" disabled title="Download the Lean file">Download .lean</button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- 1. Text -->
+  <section class="panel" id="panel-text">
+    <div class="panel-head">
+      <h2><span class="step">1</span>Describe the law and the facts</h2>
+      <select id="examples" aria-label="Load an example"><option value="">Examples…</option></select>
+    </div>
+    <textarea id="text" spellcheck="true" placeholder="Paste a statute, describe the facts and the dispute, and ask the question you want answered. Claude formalizes it into rules, exceptions and premises; Lean checks the result."></textarea>
+    <div class="row">
+      <button id="btn-formalize" class="primary">Formalize with Claude</button>
+      <span class="hint">⌘↵</span>
+    </div>
+
+    <div id="revise-box" class="revise" hidden>
+      <h3>Revise</h3>
+      <textarea id="instruction" rows="3" placeholder="e.g. Treat the trial use as an acceptance. Split the damages rule by category. Add a query for the bad-faith penalty."></textarea>
+      <div class="row">
+        <button id="btn-revise">Revise with Claude</button>
+        <span id="edited-note" class="hint" hidden>Your Lean edits will be sent along.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Formalization -->
+  <section class="panel" id="panel-theory">
+    <div class="panel-head">
+      <h2><span class="step">2</span>Formalization</h2>
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="theory" role="tab">Theory</button>
+        <button class="tab" data-tab="lean" role="tab">Lean</button>
+      </div>
+    </div>
+    <div id="tab-theory" class="tab-body">
+      <div id="theory-empty" class="empty">The formalized theory appears here: authorities, rules, exceptions, premises and the questions to check.</div>
+      <div id="theory-view" hidden></div>
+    </div>
+    <div id="tab-lean" class="tab-body" hidden>
+      <textarea id="lean" class="code" spellcheck="false" placeholder="Lean source. Edit it directly and press Check."></textarea>
+      <div class="row">
+        <button id="btn-check">Check with Lean</button>
+        <span id="lean-dirty" class="hint" hidden>Edited by hand</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Results -->
+  <section class="panel" id="panel-results">
+    <div class="panel-head"><h2><span class="step">3</span>Results</h2></div>
+    <div id="status" class="status idle">Nothing checked yet.</div>
+    <ol id="log" class="log" hidden></ol>
+    <div id="results"></div>
+  </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

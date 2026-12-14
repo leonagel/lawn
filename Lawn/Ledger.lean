@@ -42,7 +42,8 @@ def ledger (t : Theory) (l : Lit) : String := Id.run do
   | some (i, a) =>
     out := out ++ "ACCEPTED (grounded)\n\nArgument:\n" ++ Argument.render "  " a
     out := out ++ "\nRests on premises:\n" ++ premiseLines a.premises
-    out := out ++ "\nRests on rules:\n" ++ stepLines a.steps
+    unless a.steps.isEmpty do
+      out := out ++ "\nRests on rules:\n" ++ stepLines a.steps
     let challengers := f.attackersOf i
     unless challengers.isEmpty do
       out := out ++ "\nSurvives challenges:\n"
